@@ -68,6 +68,87 @@ const sintPoems = [
   'Sint zocht zijn staf, hij was hem kwijt,\nhij zocht en zocht een hele tijd.\nToen zag hij hem: bij de haard, zo fijn,\ndaar wilde de staf ook gezellig zijn.',
   'Deze klok loopt nooit te laat,\nook niet als Sint op reis gaat.\nHij tikt en tikt de hele nacht,\ntot pakjesavond: wat een pracht!'
 ];
+
+/* grote strenge Sinterklaas die verschijnt als je de pakjes te vroeg openmaakt */
+function bigSint() {
+  let curls = '';
+  [[182, 360, 26], [192, 420, 28], [216, 482, 30], [252, 540, 30], [300, 586, 34], [348, 540, 30], [384, 482, 30], [408, 420, 28], [418, 360, 26]].forEach(c => { curls += `<circle cx="${c[0]}" cy="${c[1]}" r="${c[2]}" fill="#f4f1ea"/>`; });
+  return `<svg viewBox="0 0 600 700" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+  <defs><linearGradient id="bsCape" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8283a"/><stop offset="1" stop-color="#7d1219"/></linearGradient>
+  <linearGradient id="bsGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7de94"/><stop offset=".5" stop-color="#d9a93f"/><stop offset="1" stop-color="#8f6420"/></linearGradient>
+  <radialGradient id="bsFace" cx=".45" cy=".4" r=".7"><stop offset="0" stop-color="#f8d6b8"/><stop offset="1" stop-color="#e5b48f"/></radialGradient></defs>
+  <path d="M20 700C40 560 130 470 300 455C470 470 560 560 580 700Z" fill="url(#bsCape)"/>
+  <path d="M300 470L215 700H385Z" fill="#f6f1e6"/>
+  <path d="M262 480L236 700M338 480L364 700" stroke="url(#bsGold)" stroke-width="22"/>
+  <path d="M20 700C40 560 130 470 300 455C470 470 560 560 580 700" fill="none" stroke="url(#bsGold)" stroke-width="10"/>
+  <path d="M478 700C474 620 482 540 500 476" stroke="#a81c2a" stroke-width="72" stroke-linecap="round" fill="none"/>
+  <ellipse cx="502" cy="466" rx="40" ry="15" fill="#f6f1e6"/>
+  <circle cx="200" cy="250" r="30" fill="#f4f1ea"/><circle cx="194" cy="302" r="28" fill="#f4f1ea"/><circle cx="400" cy="250" r="30" fill="#f4f1ea"/><circle cx="406" cy="302" r="28" fill="#f4f1ea"/>
+  <ellipse cx="300" cy="290" rx="98" ry="108" fill="url(#bsFace)"/>
+  <circle cx="245" cy="322" r="22" fill="#e88a8a" opacity=".35"/><circle cx="355" cy="322" r="22" fill="#e88a8a" opacity=".35"/>
+  <ellipse cx="262" cy="284" rx="8" ry="10" fill="#2a1a10"/><ellipse cx="338" cy="284" rx="8" ry="10" fill="#2a1a10"/>
+  <circle cx="265" cy="280" r="2.5" fill="#fff"/><circle cx="341" cy="280" r="2.5" fill="#fff"/>
+  <path d="M226 246L288 268M374 246L312 268" stroke="#d8d2c8" stroke-width="19" stroke-linecap="round"/>
+  <path d="M226 246L288 268M374 246L312 268" stroke="#fbfaf6" stroke-width="15" stroke-linecap="round"/>
+  <path d="M290 238q10 9 20 0" stroke="#c9906a" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M175 300C200 350 250 345 300 352C350 345 400 350 425 300C440 430 380 580 300 640C220 580 160 430 175 300Z" fill="#f4f1ea"/>${curls}
+  <path d="M220 420q20 30 10 70M262 450q12 40 4 90M338 450q-12 40-4 90M380 420q-20 30-10 70" stroke="#d8d2c8" stroke-width="3" fill="none"/>
+  <ellipse cx="300" cy="318" rx="20" ry="16" fill="#e7a07e"/>
+  <path d="M300 338C268 326 226 340 206 372C240 368 270 362 300 352C330 362 360 368 394 372C374 340 332 326 300 338Z" fill="#fbfaf6" stroke="#d8d2c8" stroke-width="2"/>
+  <path d="M280 388q20-8 40 0" stroke="#8a4a3a" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M188 226C182 132 238 56 300 8C362 56 418 132 412 226Z" fill="url(#bsCape)"/>
+  <path d="M188 226C182 132 238 56 300 8C362 56 418 132 412 226" fill="none" stroke="url(#bsGold)" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M288 60h24v40h34v24h-34v62h-24v-62h-34v-24h34z" fill="url(#bsGold)"/>
+  <rect x="184" y="200" width="232" height="34" rx="6" fill="url(#bsGold)"/>
+  <circle cx="240" cy="217" r="7" fill="#2f6fb3"/><circle cx="300" cy="217" r="8" fill="#b3202a"/><circle cx="360" cy="217" r="7" fill="#2f7a45"/>
+  <g class="wag"><ellipse cx="482" cy="412" rx="9" ry="17" transform="rotate(-30 482 412)" fill="#fbfaf6" stroke="#d8d2c4" stroke-width="3"/>
+    <rect x="496" y="328" width="22" height="84" rx="11" fill="#fbfaf6" stroke="#d8d2c4" stroke-width="3"/>
+    <ellipse cx="507" cy="420" rx="31" ry="34" fill="#fbfaf6" stroke="#d8d2c4" stroke-width="3"/>
+    <rect x="494" y="396" width="26" height="8" rx="4" fill="#d9a93f"/><circle cx="507" cy="400" r="6" fill="#b3202a"/></g>
+  </svg>`;
+}
+const strafjes = [
+  'tien keer opschrijven: "Ik maak geen pakjes open voor pakjesavond."',
+  'vanavond zelf je klomp poetsen!',
+  'een Sinterklaasliedje zingen voor de hele klas!',
+  'een rijmpje maken voor je buurman.',
+  'morgen alle pepernoten in de klas oprapen!',
+  'vandaag geen pepernoten voor jou. Nou ja... eentje dan.'
+];
+let strafN = 0, lastStraf = -1, sintBusy = false, sintT = null, sintApi = null;
+const isPakjesavond = now => now.getMonth() === 11 && ((now.getDate() === 5 && now.getHours() >= 17) || now.getDate() === 6);
+function hideSint() {
+  clearTimeout(sintT);
+  const pop = document.getElementById('sintPop'), sayEl = document.getElementById('sintSay');
+  if (pop) pop.classList.remove('show');
+  if (sayEl) sayEl.classList.remove('show');
+  setTimeout(() => { sintBusy = false; }, 700);
+}
+function summonSint() {
+  sintBusy = true;
+  strafN++;
+  let i;
+  do { i = Math.floor(Math.random() * strafjes.length); } while (i === lastStraf);
+  lastStraf = i;
+  let msg;
+  if (strafN === 1) msg = 'Ho ho, wat zie ik daar?! Die pakjes zijn pas voor pakjesavond!\n\nJouw straf: ' + strafjes[i];
+  else if (strafN % 3 === 0) msg = 'Nu is het genoeg! Nog één keer en je gaat mee in de zak naar Spanje!';
+  else msg = 'Alweer?! Ik had het toch gezegd?\n\nJouw straf: ' + strafjes[i];
+  const pop = document.getElementById('sintPop'), sayEl = document.getElementById('sintSay'), small = document.getElementById('bubble');
+  if (small) small.classList.remove('show');
+  sayEl.textContent = msg;
+  pop.classList.add('show');
+  setTimeout(() => sayEl.classList.add('show'), 450);
+  if (sintApi) sintApi.chime('stern');
+  clearTimeout(sintT);
+  sintT = setTimeout(hideSint, 8000);
+}
+function askOpen() {
+  const ask = document.getElementById('sintAsk');
+  ask.hidden = false;
+  document.getElementById('sintNo').focus();
+}
+
 const sintSeason = now => { const m = now.getMonth(), d = now.getDate(); return m === 10 || (m === 11 && d <= 5); };
 let shoeFilled = false, lastGift = -1, biteN = 0, letterT = null, poemI = Math.floor(Math.random() * sintPoems.length);
 const bites = [[288, 350], [214, 412], [291, 392]], biteMsgs = ['Hap! Mmm, puur chocolade.', 'Nog eentje dan...', 'Oei, er is niet veel meer van over.'];
@@ -75,6 +156,23 @@ addTheme({
   slug: 'sinterklaas',
   walkers: [{ draw: P => P.fig.piet(), y: 888, scale: 0.85, dur: 15000, bob: 4, h: 170, when: sintSeason, msgs: ['Hoi! Ik kom even kijken of de klomp al klaar staat.', 'Psst, niet verder vertellen: Sint komt misschien vanavond!', 'Pepernootje? Ik heb er nog genoeg in mijn zak.', 'Even opwarmen bij de haard, dan weer het dak op!'] }],
  name: 'Sinterklaasklok', period: '1 november t/m 5 december',
+  init(api) {
+    sintApi = api;
+    const stage = api.$('stage'), box = document.createElement('div');
+    box.innerHTML = `<div class="ask" id="sintAsk" role="dialog" aria-labelledby="sintAskT" hidden>
+        <p id="sintAskT"><strong>Let op!</strong> Het is nog geen pakjesavond. Weet je zeker dat je het pakje open wilt maken?</p>
+        <div class="ask-row"><button type="button" id="sintNo">Nee, ik wacht braaf</button><button type="button" id="sintYes">Ja, openmaken!</button></div>
+      </div>
+      <div class="sint-pop" id="sintPop">${bigSint()}</div>
+      <p class="sint-say" id="sintSay" role="status" aria-live="assertive"></p>`;
+    while (box.firstElementChild) stage.appendChild(box.firstElementChild);
+    const ask = api.$('sintAsk');
+    api.$('sintNo').addEventListener('click', () => { ask.hidden = true; api.say('Braaf zo! Nog even geduld, het is bijna pakjesavond.', 750, 318, 3500, 'r'); });
+    api.$('sintYes').addEventListener('click', () => { ask.hidden = true; summonSint(); });
+    api.$('sintPop').addEventListener('click', hideSint);
+    api.$('sintSay').addEventListener('click', hideSint);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!ask.hidden) ask.hidden = true; else if (sintBusy) hideSint(); } });
+  },
   tagline: 'Het vuur brandt, de klomp staat klaar.', coldTagline: 'Het vuur is uit, het feest is voorbij. Tot volgend jaar!',
   hint: 'Klik op de klomp of Sint al is geweest. En kijk goed rond: er is meer verstopt.',
   colors: { bg: '#1a0a0d', bg2: '#3d1117', ink: '#f6e7c8', muted: '#d4b994', accent: '#f3d27a', accent2: '#d9a93f', line: 'rgba(243,210,122,.3)', btnInk: '#2a1208', foot: '#a88c6c', bubble: '#f6e7c8', bubbleInk: '#3a170f' },
@@ -139,9 +237,10 @@ addTheme({
     cand(0, 345, 356, 'l'), cand(1, 655, 368, 'r'),
     H.clock([414, 30, 172, 398], 'Hé, de klok van Sint loopt even op hol!', [590, 300, 'l']),
     { box: [700, 318, 100, 108], label: 'Cadeautjes', egg: 'pakjes', act(api) {
-      const now = new Date(), mo = now.getMonth(), d = now.getDate();
-      if (mo === 11 && ((d === 5 && now.getHours() >= 17) || d === 6)) { api.rain('confetti'); api.say('Hoera, het is pakjesavond! Maak ze maar open.', 750, 318, 4000, 'r'); }
-      else { api.shake('gifts'); api.say('Afblijven! Pas openmaken op pakjesavond.', 750, 318, 3000, 'r'); }
+      if (isPakjesavond(new Date())) { api.rain('confetti'); api.say('Hoera, het is pakjesavond! Maak ze maar open.', 750, 318, 4000, 'r'); return; }
+      if (sintBusy || !document.getElementById('sintAsk').hidden) return;
+      api.shake('gifts');
+      askOpen();
     } },
     { box: [830, 256, 96, 630], label: 'Staf van Sinterklaas', egg: 'staf', act(api) { poemI = (poemI + 1) % sintPoems.length; api.say(sintPoems[poemI], 845, 640, 9000, 'r'); } },
     H.rain([575, 833, 140, 63], 'Pepernoten', 'pepernoten', 'pepernoten', 'Mmm, pepernoten. Niet allemaal tegelijk opeten!', 'Het regent pepernoten!', [640, 836, 'r'])

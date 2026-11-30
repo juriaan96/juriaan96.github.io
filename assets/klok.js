@@ -460,6 +460,7 @@ function run(T, auto, base) {
       else if (kind === 'chirp') { tone(0, 3200, 0.12, 0.09, fx, 4600); tone(0.14, 3400, 0.12, 0.09, fx, 4800); tone(0.28, 3000, 0.1, 0.12, fx, 4200); }
       else if (kind === 'hoot') { tone(0, 380, 0.3, 0.5, fx, 340); tone(0.7, 400, 0.3, 0.9, fx, 330); }
       else if (kind === 'pop') { tone(0, 600, 0.2, 0.12, fx, 1200, 'triangle'); }
+      else if (kind === 'stern') { tone(0, 196, 0.3, 0.45, fx, null, 'triangle'); tone(0.42, 147, 0.35, 1.1, fx, null, 'triangle'); tone(0, 98, 0.2, 1.4, fx, null, 'sine'); }
       else if (kind === 'strum') { [196, 247, 294, 392, 494, 659].forEach((f, i) => tone(i * 0.045, f, 0.12, 1.4, fx, null, 'triangle')); }
     } catch (e) { report(e); }
   }
