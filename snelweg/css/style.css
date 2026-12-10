@@ -1057,16 +1057,27 @@ html.smartboard .settings input[type='checkbox'] {
   }
 }
 
-/* Behaalde punten in de HUD-balk, tussen de tellers en de knoppen */
+/* Behaalde punten: net onder de zwarte balk, gecentreerd (zelfde plek en stijl als #toast) */
 .hud-points {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 4;
   display: flex;
   align-items: baseline;
-  gap: 0.4rem;
-  min-width: 0;
-  margin-left: auto;
-  margin-right: auto;
+  max-width: calc(100% - 24px);
+  padding: 0.35rem 1rem 0.4rem;
+  border-radius: 12px;
+  background: rgba(10, 12, 16, 0.78);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   overflow: hidden;
   white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.hud-points .pts {
+  margin-right: 0.45rem;
 }
 
 .hud-points .pts {
@@ -1088,7 +1099,7 @@ html.smartboard .settings input[type='checkbox'] {
 
 @keyframes points-in {
   from {
-    transform: translateY(-10px) scale(0.7);
+    transform: translate(-50%, -10px) scale(0.7);
     opacity: 0;
   }
 }
