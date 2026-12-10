@@ -8,6 +8,7 @@ import { createAvatar } from './character.js';
 import { Customizer, displayName } from './customizer.js';
 import { FaceEditor, loadImageFile } from './face-editor.js';
 import { AudioEngine } from './audio.js';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE } from './config.js';
 import {
   loadSettings,
   saveSettings,
@@ -61,6 +62,8 @@ const screens = {
   noncha: $('screen-noncha'),
   duel: $('screen-duel'),
   duelover: $('screen-duelover'),
+  pauze: $('screen-pauze'),
+  pauzeresult: $('screen-pauzeresult'),
 };
 const srStatus = $('sr-status');
 
@@ -334,7 +337,8 @@ const startLevelParam = (() => {
 function startGame(mode = 'normal') {
   game.player.look = { ...profile.look };
   game.player.face = profile.face || null;
-  if (startLevelParam > 1) game.newGame(mode, { level: startLevelParam, practice: true });
+  // ?level= is een oefen-snelkoppeling; niet bij extra pauze verdienen (geen valsspelen)
+  if (startLevelParam > 1 && mode !== 'pauze') game.newGame(mode, { level: startLevelParam, practice: true });
   else game.newGame(mode);
   game.glimpseEvery = mode === 'noncha' ? settings.nonchaGlimpse : 0;
   show('game');
@@ -426,6 +430,12 @@ const actions = {
   resume: resumeGame,
   quit: () => (game.mode === 'duel' ? goMenu() : game.quit()),
   duel: openDuel,
+  pauze: () => show('pauze'),
+  'pauze-start': () => startGame('pauze'),
+  'pauze-next': () => {
+    game.newGame('pauze', { nextAttempt: true });
+    show('game');
+  },
   'duel-start': () => startDuel(true),
   'duel-again': () => startDuel(false),
   menu: goMenu,
@@ -659,7 +669,9 @@ function handleMenuKey(e) {
     e.preventDefault();
     if (current === 'pause') resumeGame();
     else if (current === 'highscores' || current === 'settings') actions.back();
-    else if (current === 'customize' || current === 'noncha' || current === 'duel' || current === 'duelover') goMenu();
+    else if (current === 'customize' || current === 'noncha' || current === 'duel' || current === 'duelover' || current === 'pauze') goMenu();
+    // Na een beurt niet per ongeluk de hele reeks weggooien; pas aan het eind terug naar het menu
+    else if (current === 'pauzeresult' && game.banked.length >= PAUZE_ATTEMPTS) goMenu();
     else if (current === 'face') actions['face-cancel']();
     else if (current === 'gameover' && active !== goName) goMenu(); // niet per ongeluk tijdens naam typen
     return;
@@ -820,7 +832,85 @@ function setStatus(el, text, kind = '') {
   el.className = `status ${kind}`.trim();
 }
 
+const nl = (n) => Number(n).toLocaleString('nl-NL');
+const minutesText = (m) => `${m} ${m === 1 ? 'minuut' : 'minuten'}`;
+
+/**
+ * Extra pauze verdienen: na elke beurt de vastgezette score en het totaal laten zien;
+ * na de derde beurt de eindstand met het aantal verdiende minuten.
+ */
+function showPauzeResult(result) {
+  const banked = result.banked;
+  const total = banked.reduce((s, n) => s + n, 0);
+  const minutes = pauzeMinutes(total);
+  const done = banked.length >= PAUZE_ATTEMPTS;
+
+  $('pr-icon').textContent = done ? (minutes > 0 ? '🎉' : '⏰') : '🔒';
+  $('pr-title').textContent = done
+    ? minutes > 0
+      ? 'Extra pauze verdiend!'
+      : 'Helaas, geen extra pauze'
+    : `Beurt ${banked.length} klaar: ${nl(result.score)} punten vastgezet`;
+  $('pr-minutes').textContent = done ? `${minutesText(minutes)} extra pauze` : `Tot nu toe: ${minutesText(minutes)}`;
+
+  const meter = $('pr-meter');
+  meter.textContent = '';
+  for (let i = 0; i < PAUZE_MAX_MINUTES; i++) {
+    const block = document.createElement('span');
+    if (i < minutes) block.className = 'on';
+    meter.append(block);
+  }
+
+  const toNext = PAUZE_POINTS_PER_MINUTE - (total % PAUZE_POINTS_PER_MINUTE);
+  let next = minutes >= PAUZE_MAX_MINUTES ? 'Het maximum van 15 minuten is bereikt!' : '';
+  if (!next && !done) next = `Nog ${nl(toNext)} punten tot de volgende minuut. Nog ${PAUZE_ATTEMPTS - banked.length} ${PAUZE_ATTEMPTS - banked.length === 1 ? 'beurt' : 'beurten'} te gaan.`;
+  if (!next && done) next = `Voor 1 minuut heb je ${nl(PAUZE_POINTS_PER_MINUTE)} punten nodig.`;
+  if (done && minutes > 0 && minutes < PAUZE_MAX_MINUTES) next = '';
+  $('pr-next').textContent = next;
+
+  const list = $('pr-attempts');
+  list.textContent = '';
+  for (let i = 0; i < PAUZE_ATTEMPTS; i++) {
+    const li = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = `Beurt ${i + 1}`;
+    const value = document.createElement('span');
+    value.textContent = i < banked.length ? nl(banked[i]) : '–';
+    if (i >= banked.length) li.className = 'todo';
+    li.append(label, value);
+    list.append(li);
+  }
+  const totalLi = document.createElement('li');
+  totalLi.className = 'total';
+  const tl = document.createElement('span');
+  tl.textContent = 'Totaal';
+  const tv = document.createElement('span');
+  tv.textContent = nl(total);
+  totalLi.append(tl, tv);
+  list.append(totalLi);
+
+  const nextBtn = $('pr-next-btn');
+  nextBtn.hidden = done;
+  nextBtn.textContent = `Start beurt ${banked.length + 1}`;
+  if (done) nextBtn.removeAttribute('data-autofocus');
+  else nextBtn.setAttribute('data-autofocus', '');
+  $('pr-again-btn').hidden = !done;
+  if (done) $('pr-again-btn').setAttribute('data-autofocus', '');
+  else $('pr-again-btn').removeAttribute('data-autofocus');
+
+  if (done && minutes > 0) {
+    audio.play('finish');
+    renderer.confetti(6.5, 4);
+  }
+  show('pauzeresult');
+  announce(`${$('pr-title').textContent}. ${$('pr-minutes').textContent}. Totaal ${nl(total)} punten.`);
+}
+
 function showGameOver(result) {
+  if (result.mode === 'pauze') {
+    showPauzeResult(result);
+    return;
+  }
   lastResult = result;
   lastSaved = null;
   goScore.textContent = `${result.mode === 'noncha' ? 'Noncha · ' : ''}Score ${result.score} · Level ${result.level}`;
@@ -1061,6 +1151,29 @@ function restartAnimation(el, cls) {
 
 const shown = {};
 
+/** Extra pauze verdienen: beurt en verdiende minuten (inclusief de lopende beurt) in de HUD. */
+function syncPauzeHud() {
+  const on = game.mode === 'pauze';
+  if (shown.pauzeOn !== on) {
+    shown.pauzeOn = on;
+    $('hud-pauze').hidden = !on;
+  }
+  if (!on) return;
+  const minutes = pauzeMinutes(game.pauzeTotal);
+  const key = `${game.attempt}/${minutes}`;
+  if (shown.pauze === key) return;
+  const gained = shown.pauze && shown.pauzeAttempt === game.attempt && minutes > shown.pauzeMinutes;
+  shown.pauze = key;
+  shown.pauzeAttempt = game.attempt;
+  shown.pauzeMinutes = minutes;
+  $('hud-pauze-label').textContent = `Beurt ${game.attempt}/${PAUZE_ATTEMPTS}`;
+  $('hud-pauze-min').textContent = minutes >= PAUZE_MAX_MINUTES ? `${minutes} min (max)` : `${minutes} min`;
+  if (gained) {
+    restartAnimation($('hud-pauze-min'), 'bump');
+    announce(`${minutes} minuten extra pauze verdiend.`);
+  }
+}
+
 function syncDuelHud() {
   const key = `${game.wins[0]}-${game.wins[1]}`;
   if (shown.duel === key) return;
@@ -1080,6 +1193,7 @@ function syncHud() {
   if (shown.level !== game.level) hud.level.textContent = shown.level = game.level;
   if (game.mode === 'duel') syncDuelHud();
   $('hud-duel').hidden = game.mode !== 'duel';
+  syncPauzeHud();
   if (shown.score !== game.score) {
     if (game.score > shown.score) restartAnimation(hud.score, 'bump');
     hud.score.textContent = shown.score = game.score;

@@ -9,6 +9,7 @@ import {
   FINISH_POINTS_PER_LEVEL,
   TIME_BONUS_WINDOW,
   TIME_BONUS_PER_SECOND,
+  PAUZE_ATTEMPTS,
   levelParams,
 } from './config.js';
 import { Traffic } from './traffic.js';
@@ -36,7 +37,8 @@ export const MAX_LEVEL = 30;
 
 /**
  * Spelstatus: 'ready' | 'playing' | 'hit' | 'levelclear' | 'gameover' | 'duelwon' | 'duelover'.
- * Modus: 'normal' | 'noncha' | 'duel' (samen spelen: twee spelers, wie het eerst overstaat wint).
+ * Modus: 'normal' | 'noncha' | 'duel' (samen spelen: twee spelers, wie het eerst overstaat wint)
+ *        | 'pauze' (extra pauze verdienen: 3 beurten van 3 levens; de punten worden opgeteld).
  * In 'ready' rijdt alleen het verkeer (achtergrond van het menu).
  * Pauze staat los daarvan (this.paused), zodat hervatten terugkeert naar dezelfde status.
  *
@@ -76,6 +78,14 @@ export class Game {
     this.traffic.reset(1);
     this.place = pickPlace(this.params.theme); // plaats aan de overkant (wisselt per level)
     this.items = []; // spulletjes om te verzamelen (zie placeItems)
+    // Extra pauze verdienen: huidige beurt (1..3) en de vastgezette scores van eerdere beurten
+    this.attempt = 1;
+    this.banked = [];
+  }
+
+  /** Extra pauze verdienen: punten van alle beurten samen, inclusief de lopende beurt. */
+  get pauzeTotal() {
+    return this.banked.reduce((s, n) => s + n, 0) + (this.state === 'gameover' ? 0 : this.score);
   }
 
   /** Indeling van het speelveld (rijen, middenberm, start) voor dit level. */
@@ -132,7 +142,16 @@ export class Game {
     this.mode = mode;
     this.level = opts.level || 1;
     // Oefenen: level gekozen of overgeslagen; telt niet voor de highscores
-    this.practice = !!opts.practice;
+    this.practice = mode === 'pauze' ? false : !!opts.practice;
+    if (mode === 'pauze') {
+      // Nieuwe reeks van 3 beurten (opts.nextAttempt: volgende beurt binnen dezelfde reeks)
+      if (opts.nextAttempt) this.attempt += 1;
+      else {
+        this.attempt = 1;
+        this.banked = [];
+      }
+      this.level = 1;
+    }
     if (mode === 'duel') {
       this.players = [this.player, this.player2];
       DUEL_START_COLS.forEach((col, i) => (this.players[i].startCol = col));
@@ -261,7 +280,8 @@ export class Game {
 
   /** Snelkoppeling: direct naar een ander level (telt daarna niet meer voor de highscores). */
   jumpLevel(delta) {
-    if (this.mode === 'duel' || this.paused || !this.active) return;
+    // Niet in samen spelen, en niet bij extra pauze verdienen (dan zou je kunnen valsspelen)
+    if (this.mode === 'duel' || this.mode === 'pauze' || this.paused || !this.active) return;
     const level = Math.min(MAX_LEVEL, Math.max(1, this.level + delta));
     if (level === this.level) return;
     this.level = level;
@@ -457,8 +477,17 @@ export class Game {
     this.state = 'gameover';
     this.moves = [];
     this.setMessage(null);
+    if (this.mode === 'pauze') this.banked.push(this.score); // score van deze beurt vastzetten
     this.onEvent('gameover');
-    this.onGameOver({ mode: this.mode, score: this.score, level: this.level, practice: this.practice });
+    this.onGameOver({
+      mode: this.mode,
+      score: this.score,
+      level: this.level,
+      practice: this.practice,
+      attempt: this.attempt,
+      attempts: PAUZE_ATTEMPTS,
+      banked: this.banked.slice(),
+    });
   }
 
   levelClear() {

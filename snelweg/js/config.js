@@ -109,6 +109,17 @@ export function levelParams(level, mode = 'normal') {
       speedLimit: 70 + 10 * level,
     });
   }
+  if (mode === 'pauze') {
+    // Extra pauze verdienen: de snelheid stijgt elk level met dezelfde stap, zonder plafond,
+    // zodat het blijft moeilijker worden. Het kleinste gat blijft 0,9 s: oversteken kan altijd.
+    const n = Math.max(0, level - 1);
+    return withAutobahn(level, {
+      baseSpeed: 2.0 + 0.4 * n,
+      minGapTime: Math.max(1.4 - 0.05 * n, 0.9),
+      maxGapTime: Math.max(3.4 - 0.2 * n, 1.2),
+      speedLimit: 70 + 10 * level,
+    });
+  }
   const n = Math.max(0, level - 1);
   return withAutobahn(level, {
     baseSpeed: Math.min(2.0 + 0.4 * n, 6.0),
@@ -123,6 +134,16 @@ function withAutobahn(level, params) {
   const extras = levelExtras(level);
   const theme = extras.boss === 'circuit' ? 'circuit' : themeIdFor(params.speedLimit);
   return { ...params, ...extras, theme, autobahn: theme === 'de' };
+}
+
+// Extra pauze verdienen: elke 1000 punten is 1 minuut, maximaal 15; 3 beurten van 3 levens
+export const PAUZE_POINTS_PER_MINUTE = 1000;
+export const PAUZE_MAX_MINUTES = 15;
+export const PAUZE_ATTEMPTS = 3;
+
+/** Verdiende minuten extra pauze bij een totaal aantal punten. */
+export function pauzeMinutes(points) {
+  return Math.min(PAUZE_MAX_MINUTES, Math.floor(points / PAUZE_POINTS_PER_MINUTE));
 }
 
 // Score

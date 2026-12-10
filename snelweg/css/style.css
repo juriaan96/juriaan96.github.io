@@ -1056,6 +1056,88 @@ html.smartboard .settings input[type='checkbox'] {
   }
 }
 
+/* Smalle schermen: HUD compacter, zodat alles (ook de pauzeknop) op één regel past */
+.hud-item .label,
+.hud-item .value {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  #hud {
+    gap: 0.6rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  #hud .label {
+    font-size: 0.6rem;
+    letter-spacing: 0.02em;
+  }
+  #hud .value {
+    font-size: 1rem;
+  }
+  #hud .icon-btn {
+    min-width: 38px;
+    min-height: 38px;
+    font-size: 0.9rem;
+  }
+  .icon-btn + .icon-btn {
+    margin-left: 0.3rem;
+  }
+}
+
+/* --- Extra pauze verdienen ---------------------------------------------------------- */
+
+.pr-minutes {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+/* 15 blokjes: één per verdiende minuut */
+.pr-meter {
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
+  gap: 3px;
+  margin: 0 auto 0.5rem;
+  max-width: 22rem;
+}
+
+.pr-meter span {
+  height: 14px;
+  border-radius: 3px;
+  background: #2c333d;
+}
+
+.pr-meter span.on {
+  background: var(--accent);
+}
+
+.pr-attempts {
+  margin: 0.5rem auto;
+  padding: 0;
+  max-width: 18rem;
+  list-style: none;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-attempts li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.2rem 0.5rem;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.pr-attempts li.total {
+  border-bottom: 0;
+  font-weight: 800;
+}
+
+.pr-attempts li.todo {
+  color: var(--muted);
+}
+
 /* --- Samen spelen ------------------------------------------------------------------ */
 
 .duel-players {
