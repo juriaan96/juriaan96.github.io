@@ -38,7 +38,7 @@ export const MAX_LEVEL = 30;
 /**
  * Spelstatus: 'ready' | 'playing' | 'hit' | 'levelclear' | 'gameover' | 'duelwon' | 'duelover'.
  * Modus: 'normal' | 'noncha' | 'duel' (samen spelen: twee spelers, wie het eerst overstaat wint)
- *        | 'pauze' (extra pauze verdienen: 3 beurten van 3 levens; de punten worden opgeteld).
+ *        | 'pauze' (extra pauze verdienen: 3 beurten van 3 levens; de beste beurt telt).
  * In 'ready' rijdt alleen het verkeer (achtergrond van het menu).
  * Pauze staat los daarvan (this.paused), zodat hervatten terugkeert naar dezelfde status.
  *
@@ -83,9 +83,10 @@ export class Game {
     this.banked = [];
   }
 
-  /** Extra pauze verdienen: punten van alle beurten samen, inclusief de lopende beurt. */
-  get pauzeTotal() {
-    return this.banked.reduce((s, n) => s + n, 0) + (this.state === 'gameover' ? 0 : this.score);
+  /** Extra pauze verdienen: de beste score tot nu toe (best of 3), inclusief de lopende beurt. */
+  get pauzeBest() {
+    const current = this.state === 'gameover' ? 0 : this.score;
+    return Math.max(current, ...this.banked);
   }
 
   /** Indeling van het speelveld (rijen, middenberm, start) voor dit level. */

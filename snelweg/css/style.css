@@ -1089,7 +1089,7 @@ html.smartboard .settings input[type='checkbox'] {
 
 .pr-minutes {
   margin: 0.25rem 0 0.5rem;
-  font-size: 2.2rem;
+  font-size: 1.7rem;
   font-weight: 800;
   color: var(--accent);
 }
@@ -1129,9 +1129,18 @@ html.smartboard .settings input[type='checkbox'] {
   border-bottom: 1px solid var(--panel-border);
 }
 
-.pr-attempts li.total {
-  border-bottom: 0;
+.pr-attempts li.best {
+  color: var(--accent);
   font-weight: 800;
+}
+
+.pauze-when {
+  margin: -0.25rem 0 0.75rem;
+  font-weight: 700;
+}
+
+.pauze-when:empty {
+  display: none;
 }
 
 .pr-attempts li.todo {

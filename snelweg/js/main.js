@@ -9,6 +9,7 @@ import { Customizer, displayName } from './customizer.js';
 import { FaceEditor, loadImageFile } from './face-editor.js';
 import { AudioEngine } from './audio.js';
 import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE } from './config.js';
+import { breakIntro, breakResult } from './schedule.js';
 import {
   loadSettings,
   saveSettings,
@@ -430,7 +431,10 @@ const actions = {
   resume: resumeGame,
   quit: () => (game.mode === 'duel' ? goMenu() : game.quit()),
   duel: openDuel,
-  pauze: () => show('pauze'),
+  pauze: () => {
+    $('pauze-when').textContent = breakIntro();
+    show('pauze');
+  },
   'pauze-start': () => startGame('pauze'),
   'pauze-next': () => {
     game.newGame('pauze', { nextAttempt: true });
@@ -836,22 +840,24 @@ const nl = (n) => Number(n).toLocaleString('nl-NL');
 const minutesText = (m) => `${m} ${m === 1 ? 'minuut' : 'minuten'}`;
 
 /**
- * Extra pauze verdienen: na elke beurt de vastgezette score en het totaal laten zien;
- * na de derde beurt de eindstand met het aantal verdiende minuten.
+ * Extra pauze verdienen (best of 3): na elke beurt de vastgezette score en de beste tot nu toe;
+ * na de derde beurt de eindstand. De minuten komen bij de eerstvolgende pauze (zie schedule.js).
  */
 function showPauzeResult(result) {
   const banked = result.banked;
-  const total = banked.reduce((s, n) => s + n, 0);
-  const minutes = pauzeMinutes(total);
+  const best = Math.max(0, ...banked);
+  const bestIndex = banked.indexOf(best);
+  const minutes = pauzeMinutes(best);
   const done = banked.length >= PAUZE_ATTEMPTS;
+  const left = PAUZE_ATTEMPTS - banked.length;
 
   $('pr-icon').textContent = done ? (minutes > 0 ? '🎉' : '⏰') : '🔒';
   $('pr-title').textContent = done
     ? minutes > 0
       ? 'Extra pauze verdiend!'
       : 'Helaas, geen extra pauze'
-    : `Beurt ${banked.length} klaar: ${nl(result.score)} punten vastgezet`;
-  $('pr-minutes').textContent = done ? `${minutesText(minutes)} extra pauze` : `Tot nu toe: ${minutesText(minutes)}`;
+    : `Beurt ${banked.length} klaar: ${nl(result.score)} punten`;
+  $('pr-minutes').textContent = done ? `${minutesText(minutes)} extra pauze` : `Beste beurt tot nu toe: ${minutesText(minutes)}`;
 
   const meter = $('pr-meter');
   meter.textContent = '';
@@ -861,12 +867,15 @@ function showPauzeResult(result) {
     meter.append(block);
   }
 
-  const toNext = PAUZE_POINTS_PER_MINUTE - (total % PAUZE_POINTS_PER_MINUTE);
-  let next = minutes >= PAUZE_MAX_MINUTES ? 'Het maximum van 15 minuten is bereikt!' : '';
-  if (!next && !done) next = `Nog ${nl(toNext)} punten tot de volgende minuut. Nog ${PAUZE_ATTEMPTS - banked.length} ${PAUZE_ATTEMPTS - banked.length === 1 ? 'beurt' : 'beurten'} te gaan.`;
-  if (!next && done) next = `Voor 1 minuut heb je ${nl(PAUZE_POINTS_PER_MINUTE)} punten nodig.`;
-  if (done && minutes > 0 && minutes < PAUZE_MAX_MINUTES) next = '';
-  $('pr-next').textContent = next;
+  // Wat betekent dit voor de eerstvolgende pauze, en wat is er nog te halen?
+  const lines = [];
+  $('pr-when').textContent = breakResult(minutes);
+  if (minutes >= PAUZE_MAX_MINUTES) lines.push('Het maximum van 15 minuten is bereikt!');
+  else if (!done) {
+    const toNext = (minutes + 1) * PAUZE_POINTS_PER_MINUTE;
+    lines.push(`Je beste beurt telt. Haal ${nl(toNext)} punten in één beurt voor ${minutesText(minutes + 1)}. Nog ${left} ${left === 1 ? 'beurt' : 'beurten'}.`);
+  } else if (minutes === 0) lines.push(`Voor 1 minuut heb je ${nl(PAUZE_POINTS_PER_MINUTE)} punten in één beurt nodig.`);
+  $('pr-next').textContent = lines.join(' ');
 
   const list = $('pr-attempts');
   list.textContent = '';
@@ -877,17 +886,13 @@ function showPauzeResult(result) {
     const value = document.createElement('span');
     value.textContent = i < banked.length ? nl(banked[i]) : '–';
     if (i >= banked.length) li.className = 'todo';
+    else if (i === bestIndex && best > 0) {
+      li.className = 'best';
+      value.textContent = `★ ${value.textContent}`;
+    }
     li.append(label, value);
     list.append(li);
   }
-  const totalLi = document.createElement('li');
-  totalLi.className = 'total';
-  const tl = document.createElement('span');
-  tl.textContent = 'Totaal';
-  const tv = document.createElement('span');
-  tv.textContent = nl(total);
-  totalLi.append(tl, tv);
-  list.append(totalLi);
 
   const nextBtn = $('pr-next-btn');
   nextBtn.hidden = done;
@@ -903,9 +908,8 @@ function showPauzeResult(result) {
     renderer.confetti(6.5, 4);
   }
   show('pauzeresult');
-  announce(`${$('pr-title').textContent}. ${$('pr-minutes').textContent}. Totaal ${nl(total)} punten.`);
+  announce(`${$('pr-title').textContent}. ${$('pr-minutes').textContent}. ${$('pr-when').textContent} ${$('pr-next').textContent}`);
 }
-
 function showGameOver(result) {
   if (result.mode === 'pauze') {
     showPauzeResult(result);
@@ -1159,7 +1163,7 @@ function syncPauzeHud() {
     $('hud-pauze').hidden = !on;
   }
   if (!on) return;
-  const minutes = pauzeMinutes(game.pauzeTotal);
+  const minutes = pauzeMinutes(game.pauzeBest);
   const key = `${game.attempt}/${minutes}`;
   if (shown.pauze === key) return;
   const gained = shown.pauze && shown.pauzeAttempt === game.attempt && minutes > shown.pauzeMinutes;
