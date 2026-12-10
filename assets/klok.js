@@ -290,6 +290,39 @@ function run(T, auto, base) {
 
   /* geluid */
   let ac = null, master = null, fx = null, rumble = null, wbuf = null, soundOn = false, crackT = null, L = null;
+  /* Elk geluidje maakt nieuwe audio-nodes. Na afloop koppelen we die los, anders blijft de audiograaf in
+     oudere browsers groeien en wordt alles steeds trager. Knetters en tikken mogen wegvallen als er al
+     veel klinkt (of als de browser het geluid even stilzet: dan zouden ze zich anders blijven opstapelen). */
+  const MAX_SMALL = 24;
+  let smallActive = 0, audioCheck = 0, audioTime = -1, frozenFor = 0;
+  function cleanupAfter(src, nodes, small) {
+    src.onended = () => {
+      if (small) smallActive = Math.max(0, smallActive - 1);
+      nodes.forEach(nd => { try { nd.disconnect(); } catch (e) { /* al los */ } });
+    };
+  }
+  /* waakhond (1× per seconde): staat het geluid stil terwijl het aan hoort te staan, dan opnieuw starten */
+  function keepAlive() {
+    if (!ac || !soundOn || document.hidden) return;
+    const wall = Date.now();
+    if (wall - audioCheck < 1000) return;
+    audioCheck = wall;
+    if (ac.state === 'closed') { rebuildAudio(); return; }
+    if (ac.state !== 'running') {
+      if (!navigator.userActivation || navigator.userActivation.hasBeenActive) { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); }
+      frozenFor = 0; return;
+    }
+    const t = ac.currentTime;
+    frozenFor = t === audioTime ? frozenFor + 1 : 0;
+    audioTime = t;
+    if (frozenFor >= 3) rebuildAudio();
+  }
+  function rebuildAudio() {
+    const old = ac;
+    ac = null; clickG = null; smallActive = 0; frozenFor = 0; audioTime = -1;
+    try { if (old && old.state !== 'closed') old.close(); } catch (e) { /* al dicht */ }
+    try { initAudio(); master.gain.value = soundOn ? 0.8 : 0; const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { report(e); }
+  }
   function initAudio() {
     if (ac) return;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -307,18 +340,27 @@ function run(T, auto, base) {
     const wd = wbuf.getChannelData(0);
     for (let i = 0; i < wd.length; i++) wd[i] = R() * 2 - 1;
   }
+  /* korte ruisknetter (haardvuur, tik van de klok): valt weg als er al te veel klinkt */
   function burst(freq, q, vol, dur, delay, out) {
+    if (ac.state !== 'running' || smallActive >= MAX_SMALL) return;
+    smallActive++;
     const n = ac.currentTime + delay, src = ac.createBufferSource(); src.buffer = wbuf;
     const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = q;
     const g = ac.createGain(); g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(0.0001, n + dur);
-    src.connect(bp); bp.connect(g); g.connect(out || master); src.start(n, R() * 0.1, dur + 0.02);
+    src.connect(bp); bp.connect(g); g.connect(out || master);
+    cleanupAfter(src, [src, bp, g], true);
+    src.start(n, R() * 0.1, dur + 0.02);
   }
-  function tone(delay, f, vol, dur, out, f2, type) {
+  /* toon (klokken, deuntjes); small = mag wegvallen (krekels) */
+  function tone(delay, f, vol, dur, out, f2, type, small) {
+    if (small) { if (ac.state !== 'running' || smallActive >= MAX_SMALL) return; smallActive++; }
     const n = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
     o.type = type || 'sine'; o.frequency.setValueAtTime(f, n);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, n + dur * 0.8);
     g.gain.setValueAtTime(0.0001, n); g.gain.exponentialRampToValueAtTime(vol, n + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, n + dur);
-    o.connect(g); g.connect(out); o.start(n); o.stop(n + dur + 0.05);
+    o.connect(g); g.connect(out);
+    cleanupAfter(o, [o, g], small);
+    o.start(n); o.stop(n + dur + 0.05);
   }
   function bell(delay, f, vol, out) { [1, 2.76, 5.4].forEach((m, i) => tone(delay, f * m, (vol || 0.22) / (i + 1.5), 2.2 / (i + 1), out)); }
   /* zware klok met lange nagalm (Big Ben, kerktoren) */
@@ -451,7 +493,12 @@ function run(T, auto, base) {
       initAudio();
       const p = ac.resume(); if (p && p.catch) p.catch(() => {});
       if (kind === 'famous') {
-        if (clickG) clickG.gain.setTargetAtTime(0, ac.currentTime, 0.05);
+        if (clickG) {
+          /* vorig deuntje uitfaden en daarna loskoppelen (anders blijft elke klik een node achterlaten) */
+          const old = clickG;
+          old.gain.setTargetAtTime(0, ac.currentTime, 0.05);
+          setTimeout(() => { try { old.disconnect(); } catch (e) { /* al los */ } }, 600);
+        }
         clickG = ac.createGain(); clickG.connect(fx);
         return clickSound(clickG);
       }
@@ -471,7 +518,7 @@ function run(T, auto, base) {
       const count = R() < 0.15 ? 3 + Math.floor(R() * 4) : 1;
       for (let i = 0; i < count; i++) burst(1200 + R() * 4000, 1 + R() * 3, (0.05 + R() * 0.35) * lvl, 0.02 + R() * 0.06, i * 0.015 + R() * 0.02);
     }
-    if (T.crickets && R() < 0.12) { const d = R() * 0.1; for (let i = 0; i < 3; i++) tone(d + i * 0.06, 4300, 0.03, 0.04, master); }
+    if (T.crickets && R() < 0.12) { const d = R() * 0.1; for (let i = 0; i < 3; i++) tone(d + i * 0.06, 4300, 0.03, 0.04, master, null, null, true); }
     crackT = setTimeout(crackleLoop, 40 + R() * 260);
   }
   const btn = $('sound'), sName = T.soundName || 'Haardgeluid';
@@ -547,6 +594,9 @@ function run(T, auto, base) {
   const C = T.clock || { cx: 500, cy: 236, pend: [500, 314] };
   const tEl = $('dtime'), dEl = $('ddate'), cEl = $('count'), c2El = $('count2');
   let lastSec = -1, lastDay = '', spinStart = -1;
+  /* alleen naar de SVG schrijven als de stand echt verandert (scheelt elk frame hertekenen) */
+  const tfCache = new Map();
+  function setTf(el, v) { if (tfCache.get(el) !== v) { tfCache.set(el, v); el.setAttribute('transform', v); } }
   function easeTick(p) {
     if (reduce || p >= 0.18) return 1;
     const q = p / 0.18, c1 = 1.2, c3 = c1 + 1;
@@ -566,14 +616,14 @@ function run(T, auto, base) {
     }
     const sf = s - 1 + easeTick(ms / 1000);
     const tr = `translate(${C.cx} ${C.cy}) rotate(`;
-    sh.setAttribute('transform', tr + (sf * 6 + spin * 1440).toFixed(2) + ')');
-    mh.setAttribute('transform', tr + ((m + s / 60) * 6 + spin * 720).toFixed(2) + ')');
-    hh.setAttribute('transform', tr + ((h % 12 + m / 60) * 30 + spin * 360).toFixed(2) + ')');
+    setTf(sh, tr + (sf * 6 + spin * 1440).toFixed(2) + ')');
+    setTf(mh, tr + ((m + s / 60) * 6 + spin * 720).toFixed(2) + ')');
+    setTf(hh, tr + ((h % 12 + m / 60) * 30 + spin * 360).toFixed(2) + ')');
     if (pend && C.pend) {
       let pa = 0;
       if (spinning) pa = 12 * Math.sin(now.getTime() / 70);
       else if (!reduce) pa = 7 * Math.sin(Math.PI * (now.getTime() % 2000) / 1000);
-      pend.setAttribute('transform', `rotate(${pa.toFixed(2)} ${C.pend[0]} ${C.pend[1]})`);
+      setTf(pend, `rotate(${pa.toFixed(2)} ${C.pend[0]} ${C.pend[1]})`);
     }
     if (s !== lastSec) {
       lastSec = s;
@@ -668,11 +718,23 @@ function run(T, auto, base) {
     parts.push({ x: 170 + (R() + R() + R() - 1.5) * (camp ? 52 : 64), y: 202 + R() * 12, vx: (R() - 0.5) * 14, vy: -(55 + R() * 65) * k, life: 0, max: 0.9 + R() * 1.0, size: (26 + R() * 26) * k, seed: R() * 6.28 });
   }
   function sparkBurst(n) { for (let i = 0; i < n; i++) sparks.push({ x: 140 + R() * 60, y: 200, vx: (R() - 0.5) * 60, vy: -(80 + R() * 140), life: 0, max: 0.8 + R() * 1.2 }); }
+  /* kleurverlopen één keer maken en hergebruiken, in plaats van elk frame nieuwe */
+  const logGrads = {};
+  function radial(x0, y0, r0, x1, y1, r1, c0, c1) {
+    const g = cx.createRadialGradient(x0, y0, r0, x1, y1, r1);
+    g.addColorStop(0, c0); g.addColorStop(1, c1); return g;
+  }
+  const glowBack = radial(170, 200, 10, 170, 190, camp ? 150 : 200, 'rgba(255,130,50,1)', 'rgba(255,90,30,0)');
+  const glowFront = radial(170, 232, 4, 170, 232, camp ? 100 : 120, 'rgba(255,150,60,1)', 'rgba(255,80,20,0)');
+  let lastGlow = '', lastNight = '';
   function drawLog(x1, y1, x2, y2, r, glow) {
     const a = Math.atan2(y2 - y1, x2 - x1), len = Math.hypot(x2 - x1, y2 - y1);
     cx.save(); cx.translate(x1, y1); cx.rotate(a);
-    const g = cx.createLinearGradient(0, -r, 0, r);
-    g.addColorStop(0, '#6a3e24'); g.addColorStop(0.5, '#3e2213'); g.addColorStop(1, '#1e0f07');
+    let g = logGrads[r];
+    if (!g) {
+      g = logGrads[r] = cx.createLinearGradient(0, -r, 0, r);
+      g.addColorStop(0, '#6a3e24'); g.addColorStop(0.5, '#3e2213'); g.addColorStop(1, '#1e0f07');
+    }
     cx.fillStyle = g;
     cx.beginPath(); cx.ellipse(0, 0, r * 0.45, r, 0, 0, Math.PI * 2); cx.fill();
     cx.fillRect(0, -r, len, 2 * r);
@@ -711,12 +773,14 @@ function run(T, auto, base) {
     noise += (R() - 0.5) * dt * 3; noise *= 0.97; noise = Math.max(-0.15, Math.min(0.15, noise));
     const boost = ms < boostUntil ? 1.6 : 1;
     const I = (reduce ? 0.9 : 0.86 + 0.07 * Math.sin(time * 1.9) + 0.05 * Math.sin(time * 5.3 + 1.3) + noise) * boost;
-    stage.style.setProperty('--glow', ((0.3 + 0.32 * I) * L * (T.glow || 1)).toFixed(3));
-    stage.style.setProperty('--night', ((1 - L) * 0.42).toFixed(3));
+    /* CSS-variabelen alleen zetten als ze veranderen: elke wijziging laat de browser de kamer opnieuw stylen */
+    const glowV = ((0.3 + 0.32 * I) * L * (T.glow || 1)).toFixed(2), nightV = ((1 - L) * 0.42).toFixed(3);
+    if (glowV !== lastGlow) { lastGlow = glowV; stage.style.setProperty('--glow', glowV); }
+    if (nightV !== lastNight) { lastNight = nightV; stage.style.setProperty('--night', nightV); }
     cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1; cx.clearRect(0, 0, FW, FH);
-    let g = cx.createRadialGradient(170, 200, 10, 170, 190, camp ? 150 : 200);
-    g.addColorStop(0, `rgba(255,130,50,${Math.min(1, 0.34 * I * L).toFixed(3)})`); g.addColorStop(1, 'rgba(255,90,30,0)');
-    cx.fillStyle = g; cx.fillRect(0, 0, FW, FH);
+    cx.globalAlpha = Math.min(1, 0.34 * I * L);
+    cx.fillStyle = glowBack; cx.fillRect(0, 0, FW, FH);
+    cx.globalAlpha = 1;
     drawLog(60, 200, 280, 190, 13, 0);
     acc += dt * (reduce ? 90 : 190) * I * L;
     while (acc >= 1) { acc -= 1; spawn(boost > 1); }
@@ -742,9 +806,9 @@ function run(T, auto, base) {
       cx.fillStyle = `rgba(255,${180 + Math.round(60 * a)},120,${a.toFixed(3)})`;
       cx.fillRect(p.x, p.y, 1.8, 1.8);
     }
-    g = cx.createRadialGradient(170, 232, 4, 170, 232, camp ? 100 : 120);
-    g.addColorStop(0, `rgba(255,150,60,${Math.min(1, 0.55 * I * L).toFixed(3)})`); g.addColorStop(1, 'rgba(255,80,20,0)');
-    cx.fillStyle = g; cx.fillRect(0, 0, FW, FH);
+    cx.globalAlpha = Math.min(1, 0.55 * I * L);
+    cx.fillStyle = glowFront; cx.fillRect(0, 0, FW, FH);
+    cx.globalAlpha = 1;
     cx.globalCompositeOperation = 'source-over';
     if (camp) { drawLog(92, 228, 230, 198, 11, I * L); drawLog(110, 196, 250, 228, 11, I * L); }
     else { drawLog(78, 224, 232, 207, 13, I * L); drawLog(118, 206, 272, 225, 12, I * L); drawGrate(); }
@@ -906,6 +970,7 @@ function run(T, auto, base) {
     const now = new Date();
     try { updClock(now); } catch (e) { report(e); }
     try { fire(dt, t / 1000, now); window.__skFrames = (window.__skFrames || 0) + 1; } catch (e) { report(e); }
+    try { keepAlive(); } catch (e) { report(e); }
     try {
       if (!walk && walkers.length && Date.now() >= nextWalk) { startWalk(now); nextWalk = planWalk(Date.now(), true); }
       stepWalk(t);
