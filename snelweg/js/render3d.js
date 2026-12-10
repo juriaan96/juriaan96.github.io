@@ -16,11 +16,12 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=19ca506';
-import { drawCharacter } from './character.js?v=19ca506';
-import { PLAYER_COLORS, shade } from './render.js?v=19ca506';
-import { THEMES, rowKinds } from './themes.js?v=19ca506';
-import { paintUnlimited, paintRoundSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=19ca506';
+import { COLS, ROWS } from './config.js?v=59eeab2';
+import { drawCharacter } from './character.js?v=59eeab2';
+import { PLAYER_COLORS, shade } from './render.js?v=59eeab2';
+import { THEMES, rowKinds } from './themes.js?v=59eeab2';
+import { laneShift } from './traffic.js?v=59eeab2';
+import { paintUnlimited, paintRoundSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=59eeab2';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
@@ -1482,7 +1483,7 @@ export class Renderer3D {
   addVehicle(b, v, lane, wreck = null) {
     const L = v.length;
     const cx = wreck ? wreck.x : v.x + L / 2;
-    const cz = wreck ? wreck.y : lane.row + 0.5;
+    const cz = wreck ? wreck.y : lane.row + 0.5 + laneShift(v); // vloeiend opschuiven bij strookwissel
     const f = lane.dir; // neus wijst in de rijrichting
     const color = rgb(v.color);
     // Draaiing om de y-as (zelfde draairichting als in 2D)
@@ -1497,6 +1498,11 @@ export class Renderer3D {
     if (wreck && Math.floor(this.time * 3) % 2 === 0) {
       // Alarmlichten knipperen
       for (const a of [L / 2 - 0.05, -L / 2 + 0.05]) for (const s of [-1, 1]) part(a - 0.05, a + 0.05, 0.3, 0.4, 0.1, rgb('#ffb020'), s * 0.3);
+    }
+    if (!wreck && v.signal && Math.floor(this.time * 3) % 2 === 0) {
+      // Knipperlicht aan de kant waar hij naartoe gaat (voor en achter)
+      const side = (v.signal.side > 0 ? 1 : -1) * (v.type === 'motor' ? 0.14 : 0.33);
+      for (const a of [L / 2 - 0.06, -L / 2 + 0.06]) part(a - 0.08, a + 0.08, 0.28, 0.42, 0.12, rgb('#ffb020'), side);
     }
     const tyre = rgb('#16181b');
     const glass = rgb('#2c3e50');

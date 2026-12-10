@@ -12,10 +12,10 @@ import {
   PAUZE_ATTEMPTS,
   levelParams,
   newRunSeed,
-} from './config.js?v=19ca506';
-import { Traffic } from './traffic.js?v=19ca506';
-import { THEMES, pickPlace } from './themes.js?v=19ca506';
-import { Player } from './player.js?v=19ca506';
+} from './config.js?v=59eeab2';
+import { Traffic } from './traffic.js?v=59eeab2';
+import { THEMES, pickPlace } from './themes.js?v=59eeab2';
+import { Player } from './player.js?v=59eeab2';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen

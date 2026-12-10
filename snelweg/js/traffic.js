@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=19ca506';
-import { layoutFor } from './themes.js?v=19ca506';
+} from './config.js?v=59eeab2';
+import { layoutFor } from './themes.js?v=59eeab2';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -47,6 +47,23 @@ const TRANSPORT_FIRST = [2, 4];
 const TRANSPORT_DELAY = [7, 11];
 const TRANSPORT_SPEED = 0.45; // t.o.v. de rijstrooksnelheid
 const TRANSPORT_SPACING = 0.6;
+// Van rijstrook wisselen: eerst knipperen, dan in ±0,6 s opschuiven (alleen als er ruimte is)
+const LANE_CHANGE_FROM = 2; // vanaf dit level
+const LANE_CHANGE_DELAY = [1.5, 4]; // s tussen twee pogingen
+export const SIGNAL_TIME = 1.2; // s knipperen voordat hij gaat
+export const SHIFT_TIME = 0.6; // s opschuiven naar de andere strook
+const SIGNAL_GIVE_UP = 1.5; // s extra wachten op ruimte, daarna knipperlicht uit
+const LANE_CHANGERS = ['car', 'van', 'motor', 'sport'];
+
+/**
+ * Hoeveel rijen een voertuig dat van strook wisselt nog naast zijn (nieuwe) strook rijdt, voor
+ * het tekenen: begint op het verschil met de oude strook en loopt vloeiend naar 0.
+ */
+export function laneShift(v) {
+  if (!v.shift) return 0;
+  const k = Math.min(1, v.shift.t / SHIFT_TIME);
+  return v.shift.dy * (1 - k * k * (3 - 2 * k));
+}
 
 function pickWeighted(mix, rng) {
   const entries = Object.entries(mix);
@@ -95,6 +112,8 @@ export class Traffic {
     this.laneByRow = new Map();
     this.wrecks = [];
     this.events = [];
+    this.shifting = [];
+    this.laneChangeIn = Infinity;
   }
 
   /**
@@ -103,6 +122,9 @@ export class Traffic {
    */
   reset(level, mode = 'normal', freshGame = true) {
     this.params = levelParams(level, mode);
+    this.level = level;
+    this.shifting = []; // voertuigen die nu van strook wisselen: { v, from }
+    this.laneChangeIn = Infinity; // pas na de opwarmtijd (zie onderaan)
     // Rijstroken en fietspaden van dit wegtype (zie themes.js); zonder eigen indeling 3 + 3
     this.layout = layoutFor(this.params.theme);
     this.lanes = (this.layout.lanes || LANES).map((cfg) => ({ kind: 'road', ...cfg, vehicles: [], next: null }));
@@ -130,6 +152,7 @@ export class Traffic {
     // Bijzondere levels: geen hulpdiensten bij een eindbaas, geen aanrijdingen bij file of eindbaas
     // (de wachttijd loopt na zo'n level gewoon verder)
     this.paused = { emergency: !!this.params.boss, crash: !!this.jam || !!this.params.boss };
+    this.laneChangeIn = level >= LANE_CHANGE_FROM ? this.between(LANE_CHANGE_DELAY) : Infinity;
   }
 
   /**
@@ -199,6 +222,90 @@ export class Traffic {
     else this.updateWrecks(dt);
     this.updateJam(dt);
     this.updateTransport(dt);
+    this.updateLaneChanges(dt);
+  }
+
+  // --- Van rijstrook wisselen ---------------------------------------------------------------
+
+  /** Buurstrook in dezelfde richting (rij erboven of eronder), of null. */
+  neighbourLane(lane, side) {
+    const to = this.laneByRow.get(lane.row + side);
+    return to && to.kind === 'road' && lane.kind === 'road' && to.dir === lane.dir && !to.hold ? to : null;
+  }
+
+  /**
+   * Is er in strook `to` genoeg ruimte voor v, voor én achter (zelfde marge als bij het
+   * invoegen), zodat het gegarandeerde gat in die strook blijft bestaan? Geeft de plek in de
+   * lijst terug, of -1.
+   */
+  roomIn(to, v, factor = 1, ahead = 0) {
+    const { minGapTime } = this.params;
+    const vs = to.vehicles;
+    // ahead > 0: vooruitkijken (waar staan ze over `ahead` seconden, bij gelijke snelheid?)
+    const at = (u) => (ahead ? { x: u.x + to.dir * u.speed * ahead, length: u.length } : u);
+    const me = at(v);
+    // Lijst: voorste eerst. Zoek de eerste die achter v rijdt.
+    let i = 0;
+    while (i < vs.length && (to.dir > 0 ? at(vs[i]).x > me.x : at(vs[i]).x < me.x)) i++;
+    const leader = vs[i - 1];
+    const follower = vs[i];
+    if (leader && gapBetween(to.dir, at(leader), me) < minGapTime * Math.max(v.speed, leader.speed) * factor + 0.3) return -1;
+    if (follower && gapBetween(to.dir, me, at(follower)) < minGapTime * Math.max(v.speed, follower.speed) * factor + 0.3) return -1;
+    if (follower && (follower.emergency || follower.fixed)) return -1;
+    return i;
+  }
+
+  updateLaneChanges(dt) {
+    // Lopende wissels: opschuiven afmaken
+    for (const s of this.shifting) s.v.shift.t += dt;
+    this.shifting = this.shifting.filter((s) => {
+      if (s.v.shift.t < SHIFT_TIME) return true;
+      s.v.shift = null;
+      s.v.signal = null;
+      return false;
+    });
+    // Knipperende voertuigen: na het knipperen wisselen, als er ruimte is
+    for (const lane of this.lanes) {
+      for (const v of lane.vehicles.slice()) {
+        const sig = v.signal;
+        if (!sig || v.shift) continue;
+        sig.t += dt;
+        if (sig.t < SIGNAL_TIME) continue;
+        const to = this.neighbourLane(lane, sig.side);
+        // Invoegen mag iets krapper (60% van de minimumafstand); de achterligger remt daarna af
+        const at = to && !(this.jam && this.jam.stop) && v.skid === undefined ? this.roomIn(to, v, 0.6) : -1;
+        if (at >= 0) {
+          lane.vehicles.splice(lane.vehicles.indexOf(v), 1);
+          to.vehicles.splice(at, 0, v);
+          v.shift = { dy: lane.row - to.row, t: 0 };
+          this.shifting.push({ v, from: lane });
+        } else if (sig.t > SIGNAL_TIME + SIGNAL_GIVE_UP) {
+          v.signal = null; // geen ruimte gevonden: knipperlicht uit
+        }
+      }
+    }
+    // Af en toe begint er iemand te knipperen
+    this.laneChangeIn -= dt;
+    if (this.laneChangeIn > 0) return;
+    this.laneChangeIn = this.between(LANE_CHANGE_DELAY);
+    const options = [];
+    for (const lane of this.lanes) {
+      for (const side of [-1, 1]) {
+        if (!this.neighbourLane(lane, side)) continue;
+        for (const v of lane.vehicles) {
+          const centre = v.x + v.length / 2;
+          // In beeld (zodat je het knipperen ziet) en nog niet bezig met iets anders
+          if (centre < 1 || centre > COLS - 1 || v.signal || v.shift || v.skid !== undefined) continue;
+          if (!LANE_CHANGERS.includes(v.type) || v.emergency || v.fixed) continue;
+          // Alleen knipperen als er nu al ruim plek is (anders knippert hij voor niets)
+          if (this.roomIn(this.neighbourLane(lane, side), v, 0.7, SIGNAL_TIME) < 0) continue;
+          options.push([v, side]);
+        }
+      }
+    }
+    if (!options.length) return;
+    const [v, side] = options[Math.floor(this.rng() * options.length)];
+    v.signal = { side, t: 0 };
   }
 
   // --- Hulpdiensten -----------------------------------------------------------------------
@@ -531,6 +638,12 @@ export class Traffic {
       if (w.phase === 'fade') continue;
       const [hx, hy] = wreckExtent(w);
       if (Math.abs(w.y - (row + 0.5)) < hy + 0.2 && w.x - hx + 0.1 < xMax && w.x + hx - 0.1 > xMin) return w.v;
+    }
+    // Een voertuig dat van strook wisselt, blokkeert tijdens het opschuiven ook nog de oude strook
+    for (const s of this.shifting || []) {
+      if (s.from.row !== row || s.v.shift.t > SHIFT_TIME * 0.75) continue;
+      const v = s.v;
+      if (v.x + VEHICLE_HIT_INSET < xMax && v.x + v.length - VEHICLE_HIT_INSET > xMin) return v;
     }
     const lane = this.laneByRow.get(row);
     if (!lane) return null;

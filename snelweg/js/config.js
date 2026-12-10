@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=19ca506';
+import { themeIdFor } from './themes.js?v=59eeab2';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -115,8 +115,8 @@ function bossFor(level) {
  * Wat er extra gebeurt in een level (alleen uiterlijk en verkeer, zie traffic.js en de renderers):
  * - boss:    elk vijfde level een eindbaas: 'transport' (5, 15, 25 …) of 'circuit' (10, 20, 30 …)
  * - weather: vanaf level 3 met 40% kans 'rain', 'fog' of 'night', anders 'clear'
- * - event:   vanaf level 3 met 35% kans 'works' (wegwerkzaamheden) of 'jam' (spitsfile),
- *            niet bij een eindbaas
+ * - event:   vanaf level 3 met 35% kans 'works' (wegwerkzaamheden), niet bij een eindbaas.
+ *            (De spitsfile 'jam' bestaat nog in traffic.js maar wordt niet meer gekozen.)
  * Willekeurig per spel, op elke kaart (zie themeForLevel).
  */
 export function levelExtras(level) {
@@ -126,7 +126,8 @@ export function levelExtras(level) {
   if (level >= RANDOM_FROM && rng() < WEATHER_CHANCE) weather = ['rain', 'fog', 'night'][Math.floor(rng() * 3)];
   let event = '';
   const roll = rng();
-  if (!boss && level >= RANDOM_FROM && roll < EVENT_CHANCE) event = rng() < 0.5 ? 'works' : 'jam';
+  // Spitsfile is eruit: stilstaand verkeer maakte oversteken te makkelijk. Alleen wegwerkzaamheden.
+  if (!boss && level >= RANDOM_FROM && roll < EVENT_CHANCE) event = 'works';
   return { boss, weather, event };
 }
 

@@ -1,7 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=19ca506';
-import { drawCharacter } from './character.js?v=19ca506';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=19ca506';
-import { paintUnlimited, paintRoundSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=19ca506';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=59eeab2';
+import { drawCharacter } from './character.js?v=59eeab2';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=59eeab2';
+import { laneShift } from './traffic.js?v=59eeab2';
+import { paintUnlimited, paintRoundSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=59eeab2';
 
 const C = {
   grass: '#5a9443',
@@ -689,7 +690,8 @@ export class Renderer {
       ctx.rotate(wreck.rot);
       if (wreck.phase === 'fade') ctx.globalAlpha = Math.max(0, 1 - wreck.t / 0.6);
     } else {
-      ctx.translate(v.x + L / 2, lane.row + 0.5);
+      // Van strook wisselen: vloeiend opschuiven vanaf de oude strook
+      ctx.translate(v.x + L / 2, lane.row + 0.5 + laneShift(v));
     }
     if (lane.dir < 0) ctx.scale(-1, 1); // tekenen alsof hij naar rechts rijdt
     switch (v.type) {
@@ -769,6 +771,15 @@ export class Renderer {
       ]) {
         ctx.fillRect(x, y, 0.08, 0.06);
       }
+    }
+    if (!wreck && v.signal && Math.floor((this.time || 0) * 3) % 2 === 0) {
+      // Knipperlicht aan de kant waar hij naartoe gaat (voor en achter), met een gloed
+      const half = v.type === 'motor' ? 0.1 : 0.27;
+      const y = v.signal.side > 0 ? half - 0.05 : -half - 0.05;
+      ctx.fillStyle = 'rgba(255, 176, 32, 0.35)';
+      for (const x of [L / 2 - 0.16, -L / 2 - 0.06]) ctx.fillRect(x, y - 0.05, 0.22, 0.2);
+      ctx.fillStyle = '#ffb020';
+      for (const x of [L / 2 - 0.12, -L / 2 - 0.02]) ctx.fillRect(x, y, 0.14, 0.1);
     }
     ctx.restore();
   }
