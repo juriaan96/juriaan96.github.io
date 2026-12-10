@@ -1,15 +1,15 @@
-import { Game, MAX_LEVEL } from './game.js';
-import { Renderer } from './render.js';
-import { Renderer3D } from './render3d.js';
-import { rowKinds, ITEMS } from './themes.js';
-import { BASES } from './character.js';
-import { Input } from './input.js';
-import { createAvatar } from './character.js';
-import { Customizer, displayName } from './customizer.js';
-import { FaceEditor, loadImageFile } from './face-editor.js';
-import { AudioEngine } from './audio.js';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE } from './config.js';
-import { breakIntro, breakResult } from './schedule.js';
+import { Game, MAX_LEVEL } from './game.js?v=19ca506';
+import { Renderer } from './render.js?v=19ca506';
+import { Renderer3D } from './render3d.js?v=19ca506';
+import { rowKinds, ITEMS } from './themes.js?v=19ca506';
+import { BASES } from './character.js?v=19ca506';
+import { Input } from './input.js?v=19ca506';
+import { createAvatar } from './character.js?v=19ca506';
+import { Customizer, displayName } from './customizer.js?v=19ca506';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=19ca506';
+import { AudioEngine } from './audio.js?v=19ca506';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE } from './config.js?v=19ca506';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=19ca506';
 import {
   loadSettings,
   saveSettings,
@@ -21,7 +21,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js';
+} from './storage.js?v=19ca506';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -1164,13 +1164,35 @@ function syncPauzeHud() {
   }
   if (!on) return;
   const minutes = pauzeMinutes(game.pauzeBest);
-  const key = `${game.attempt}/${minutes}`;
+  // Hooguit één keer per seconde rekenen, behalve als minuten of beurt veranderen
+  const nowMs = Date.now();
+  if (shown.pauzeMinutes === minutes && shown.pauzeAttempt === game.attempt && nowMs - (shown.pauzeCheck || 0) < 1000) return;
+  shown.pauzeCheck = nowMs;
+  // Nieuwe begintijd van de eerstvolgende pauze (minuten gaan van het begin af); per minuut bijwerken
+  const brk = nextBreak();
+  const nowMinute = Math.floor(Date.now() / 60000);
+  let when = '';
+  if (brk) {
+    const from = earlierStart(brk, minutes);
+    when = !brk.day && from <= new Date() ? 'nu!' : `${brk.day ? `${brk.day} ` : ''}${clock(from)}`;
+  }
+  const key = `${game.attempt}/${minutes}/${nowMinute}/${when}`;
   if (shown.pauze === key) return;
   const gained = shown.pauze && shown.pauzeAttempt === game.attempt && minutes > shown.pauzeMinutes;
   shown.pauze = key;
   shown.pauzeAttempt = game.attempt;
   shown.pauzeMinutes = minutes;
-  $('hud-pauze-label').textContent = `Beurt ${game.attempt}/${PAUZE_ATTEMPTS}`;
+  // "Beurt 1/3 · pauze 12:11"; op smalle schermen alleen "1/3 · 12:11" (zie .hud-wide in de CSS)
+  const label = $('hud-pauze-label');
+  label.textContent = '';
+  const wide = (text) => {
+    const span = document.createElement('span');
+    span.className = 'hud-wide';
+    span.textContent = text;
+    return span;
+  };
+  label.append(wide('Beurt '), `${game.attempt}/${PAUZE_ATTEMPTS}`);
+  if (when) label.append(' · ', wide('pauze '), when);
   $('hud-pauze-min').textContent = minutes >= PAUZE_MAX_MINUTES ? `${minutes} min (max)` : `${minutes} min`;
   if (gained) {
     restartAnimation($('hud-pauze-min'), 'bump');

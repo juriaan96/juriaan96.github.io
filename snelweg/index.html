@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f1216" />
     <title>Snelweg Oversteken</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/style.css?v=19ca506" />
     <script>
       // Startcontrole (bewust geen module en oude syntax): als het spel niet opstart, bijvoorbeeld
       // in een verouderde browser op een digibord, tonen we een duidelijke melding met de
@@ -38,7 +38,7 @@
         setTimeout(report, 8000);
       })();
     </script>
-    <script type="module" src="js/main.js"></script>
+    <script type="module" src="js/main.js?v=19ca506"></script>
   </head>
   <body>
     <div id="app">
@@ -95,6 +95,9 @@
         <button type="button" class="tc tc-right" data-dir="1,0" tabindex="-1" aria-label="Rechts">▶</button>
         <button type="button" class="tc tc-down" data-dir="0,1" tabindex="-1" aria-label="Omlaag">▼</button>
       </div>
+
+      <!-- Versie en pushtijd (bij het live zetten ingevuld door het deploy-script) -->
+      <div id="version" class="version" aria-hidden="true">versie 19ca506 Â· 10-12-2026 11:45</div>
 
       <!-- Meldingen voor schermlezers (onzichtbaar) -->
       <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>

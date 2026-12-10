@@ -1,7 +1,7 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js';
-import { drawCharacter } from './character.js';
-import { THEMES, rowKinds, layoutFor } from './themes.js';
-import { paintUnlimited, paintRoundSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=19ca506';
+import { drawCharacter } from './character.js?v=19ca506';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=19ca506';
+import { paintUnlimited, paintRoundSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=19ca506';
 
 const C = {
   grass: '#5a9443',

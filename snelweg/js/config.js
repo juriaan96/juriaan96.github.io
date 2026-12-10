@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js';
+import { themeIdFor } from './themes.js?v=19ca506';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -16,7 +16,7 @@ export const NONCHA_LIVES = 5;
 // Speler
 export const STEP_COOLDOWN = 0.11; // seconden tussen twee stappen
 export const HOP_TIME = 0.09; // duur van de stap-animatie
-export const PLAYER_HALF_WIDTH = 0.28; // hitbox is smaller dan het poppetje (~0.8 breed)
+export const PLAYER_HALF_WIDTH = 0.31; // hitbox is smaller dan het poppetje (~0.8 breed)
 
 // Verkeer
 export const VEHICLE_HIT_INSET = 0.08; // botsrand van voertuigen iets naar binnen
@@ -173,20 +173,22 @@ export function levelParams(level, mode = 'normal') {
   }
   if (mode === 'pauze') {
     // Extra pauze verdienen: de snelheid stijgt elk level met dezelfde stap, zonder plafond,
-    // zodat het blijft moeilijker worden. Het kleinste gat blijft 0,9 s: oversteken kan altijd.
+    // zodat het blijft moeilijker worden. Het kleinste gat is minstens 0,45 s (ruim 4 stappen):
+    // oversteken blijft altijd mogelijk.
     const n = Math.max(0, level - 1);
     return withAutobahn(level, {
-      baseSpeed: 2.0 + 0.6 * n,
-      minGapTime: Math.max(1.4 - 0.08 * n, 0.9),
-      maxGapTime: Math.max(3.4 - 0.25 * n, 1.0),
+      baseSpeed: 2.6 + 0.8 * n,
+      // De gaten blijven elk level kleiner worden (pas rond level 16 op de ondergrens)
+      minGapTime: Math.max(1.2 - 0.05 * n, 0.45),
+      maxGapTime: Math.max(2.8 - 0.12 * n, Math.max(1.2 - 0.05 * n, 0.45) + 0.35),
       speedLimit: 70 + 10 * level,
     });
   }
   const n = Math.max(0, level - 1);
   return withAutobahn(level, {
-    baseSpeed: Math.min(2.0 + 0.5 * n, 7.5),
-    minGapTime: Math.max(1.4 - 0.07 * n, 0.9),
-    maxGapTime: Math.max(3.4 - 0.25 * n, 1.7),
+    baseSpeed: Math.min(2.4 + 0.6 * n, 10),
+    minGapTime: Math.max(1.3 - 0.05 * n, 0.6),
+    maxGapTime: Math.max(3.0 - 0.15 * n, Math.max(1.3 - 0.05 * n, 0.6) + 0.4),
     speedLimit: 70 + 10 * level, // getoond op het matrixbord
   });
 }

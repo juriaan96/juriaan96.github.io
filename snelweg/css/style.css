@@ -1128,9 +1128,27 @@ html.smartboard .settings input[type='checkbox'] {
     min-height: 38px;
     font-size: 0.9rem;
   }
+  #hud .hud-wide {
+    display: none;
+  }
   .icon-btn + .icon-btn {
     margin-left: 0.3rem;
   }
+}
+
+/* Versie en pushtijd: klein en doorzichtig rechtsonder, klikt er dwars doorheen */
+.version {
+  position: fixed;
+  right: 6px;
+  bottom: 4px;
+  z-index: 50;
+  color: #ffffff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.35;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* --- Extra pauze verdienen ---------------------------------------------------------- */

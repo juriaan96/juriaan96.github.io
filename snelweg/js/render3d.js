@@ -16,11 +16,11 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js';
-import { drawCharacter } from './character.js';
-import { PLAYER_COLORS, shade } from './render.js';
-import { THEMES, rowKinds } from './themes.js';
-import { paintUnlimited, paintRoundSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js';
+import { COLS, ROWS } from './config.js?v=19ca506';
+import { drawCharacter } from './character.js?v=19ca506';
+import { PLAYER_COLORS, shade } from './render.js?v=19ca506';
+import { THEMES, rowKinds } from './themes.js?v=19ca506';
+import { paintUnlimited, paintRoundSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=19ca506';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
