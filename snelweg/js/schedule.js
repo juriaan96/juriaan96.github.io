@@ -1,5 +1,6 @@
 // Het schoolrooster: wanneer is de eerstvolgende pauze?
-// Gebruikt bij "Extra pauze verdienen": de verdiende minuten komen bij die pauze.
+// Gebruikt bij "Extra pauze verdienen": de verdiende minuten komen vóór die pauze, de pauze
+// begint dus eerder.
 //
 // Rooster (maandag t/m vrijdag):
 //   09:00 – 10:30 les, 10:30 – 10:45 pauze
@@ -27,8 +28,9 @@ const pad = (n) => (n < 10 ? `0${n}` : String(n));
 export const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 /**
- * De eerstvolgende pauze die nog niet voorbij is.
- * @returns {{ start: Date, end: Date, inBreak: boolean, minutesUntil: number, day: string }}
+ * De eerstvolgende pauze die nog niet begonnen is. (Verdiende minuten laten een pauze eerder
+ * beginnen; een pauze die al bezig is kan dat niet meer, dus dan telt de volgende.)
+ * @returns {{ start: Date, end: Date, minutesUntil: number, day: string }}
  *   day: '' (vandaag), 'morgen' of de naam van de dag (bijv. 'maandag').
  */
 export function nextBreak(now = new Date()) {
@@ -38,11 +40,10 @@ export function nextBreak(now = new Date()) {
     for (const b of BREAKS) {
       const start = at(day, b.start);
       const end = at(day, b.end);
-      if (end <= now) continue;
+      if (start <= now) continue;
       return {
         start,
         end,
-        inBreak: now >= start,
         minutesUntil: Math.max(0, Math.ceil((start - now) / 60000)),
         day: offset === 0 ? '' : offset === 1 ? 'morgen' : DAY_NAMES[day.getDay()],
       };
@@ -51,9 +52,9 @@ export function nextBreak(now = new Date()) {
   return null;
 }
 
-/** Einde van de pauze met de extra minuten erbij. */
-export function extendedEnd(brk, minutes) {
-  return new Date(brk.end.getTime() + minutes * 60000);
+/** Nieuwe begintijd van de pauze met de extra minuten ervoor (de pauze begint eerder). */
+export function earlierStart(brk, minutes) {
+  return new Date(brk.start.getTime() - minutes * 60000);
 }
 
 /** "de pauze van 10:30", "de pauze van morgen 10:30", "de pauze van maandag 10:30" */
@@ -65,9 +66,8 @@ export function breakName(brk) {
 export function breakIntro(now = new Date()) {
   const brk = nextBreak(now);
   if (!brk) return '';
-  if (brk.inBreak) return `Het is nu pauze, tot ${clock(brk.end)}. Verdiende minuten komen bij deze pauze.`;
   const when = `${clock(brk.start)} – ${clock(brk.end)}`;
-  if (brk.day) return `Eerstvolgende pauze: ${brk.day} ${when}.`;
+  if (brk.day) return `Eerstvolgende pauze: ${brk.day} ${when}. Verdiende minuten laten die eerder beginnen.`;
   const m = brk.minutesUntil;
   const hours = Math.floor(m / 60);
   const rest = m % 60;
@@ -75,15 +75,16 @@ export function breakIntro(now = new Date()) {
     m >= 60
       ? `over ${hours} uur${rest ? ` en ${rest} ${rest === 1 ? 'minuut' : 'minuten'}` : ''}`
       : `over ${m} ${m === 1 ? 'minuut' : 'minuten'}`;
-  return `Eerstvolgende pauze: ${when} (${until}).`;
+  return `Eerstvolgende pauze: ${when} (${until}). Verdiende minuten laten die eerder beginnen.`;
 }
 
-/** Zin over wat de verdiende minuten betekenen voor de eerstvolgende pauze. */
+/** Zin over wat de verdiende minuten betekenen: de eerstvolgende pauze begint eerder. */
 export function breakResult(minutes, now = new Date()) {
   const brk = nextBreak(now);
   if (!brk || minutes <= 0) return '';
-  const to = clock(extendedEnd(brk, minutes));
-  if (brk.inBreak) return `Deze pauze duurt nu tot ${to} in plaats van ${clock(brk.end)}.`;
+  const from = earlierStart(brk, minutes);
   const name = breakName(brk);
-  return `${name[0].toUpperCase()}${name.slice(1)} duurt tot ${to} in plaats van ${clock(brk.end)}.`;
+  const Name = `${name[0].toUpperCase()}${name.slice(1)}`;
+  if (!brk.day && from <= now) return `${Name} mag nu meteen beginnen!`;
+  return `${Name} begint om ${clock(from)} in plaats van ${clock(brk.start)}.`;
 }

@@ -176,15 +176,15 @@ export function levelParams(level, mode = 'normal') {
     // zodat het blijft moeilijker worden. Het kleinste gat blijft 0,9 s: oversteken kan altijd.
     const n = Math.max(0, level - 1);
     return withAutobahn(level, {
-      baseSpeed: 2.0 + 0.4 * n,
-      minGapTime: Math.max(1.4 - 0.05 * n, 0.9),
-      maxGapTime: Math.max(3.4 - 0.2 * n, 1.2),
+      baseSpeed: 2.0 + 0.6 * n,
+      minGapTime: Math.max(1.4 - 0.08 * n, 0.9),
+      maxGapTime: Math.max(3.4 - 0.25 * n, 1.0),
       speedLimit: 70 + 10 * level,
     });
   }
   const n = Math.max(0, level - 1);
   return withAutobahn(level, {
-    baseSpeed: Math.min(2.0 + 0.4 * n, 6.0),
+    baseSpeed: Math.min(2.0 + 0.5 * n, 7.5),
     minGapTime: Math.max(1.4 - 0.07 * n, 0.9),
     maxGapTime: Math.max(3.4 - 0.25 * n, 1.7),
     speedLimit: 70 + 10 * level, // getoond op het matrixbord
