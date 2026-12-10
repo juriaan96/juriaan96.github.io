@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=59eeab2';
+import { themeIdFor } from './themes.js?v=b5dcb9e';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -52,7 +52,7 @@ VEHICLE_TYPES.pijlwagen = { length: 1.6, speed: 1, colors: ['#ffc20e'] };
 VEHICLE_TYPES.blade = { length: 12, speed: 1, colors: ['#e5e7eb'] };
 VEHICLE_TYPES.begeleider = { length: 1.5, speed: 1, colors: ['#ffd60a'] };
 // Eindbaas: raceauto's op het circuit
-VEHICLE_TYPES.f1 = { length: 1.6, speed: 1.5, colors: ['#dc2626', '#f97316', '#1d4ed8', '#16a34a', '#facc15', '#e5e7eb', '#111827', '#0ea5e9'] };
+VEHICLE_TYPES.f1 = { length: 1.6, speed: 1.15, colors: ['#dc2626', '#f97316', '#1d4ed8', '#16a34a', '#facc15', '#e5e7eb', '#111827', '#0ea5e9'] };
 export const TRANSPORT_CONVOY = ['begeleider', 'blade', 'begeleider'];
 
 // --- Willekeur per spel -------------------------------------------------------------------
@@ -80,8 +80,9 @@ function levelRng(level, salt) {
   };
 }
 
-// Kaarten die na de kennismakingsronde (levels 1–6) willekeurig terugkomen
-const ROAD_THEMES = ['nl80', 'be90', 'nl100', 'fr110', 'ch120', 'nl130', 'de'];
+// Kaarten die na de kennismakingsronde (levels 1–6) willekeurig terugkomen: alleen wegen met
+// meer dan één rijstrook per richting en zonder fietsers (dus geen provinciale weg/gewestweg)
+const ROAD_THEMES = ['nl100', 'fr110', 'ch120', 'nl130', 'de'];
 // Snelheid op het bord bij elke kaart (de Autobahn heeft geen limiet; zie AUTOBAHN_ABOVE)
 const THEME_LIMIT = { nl80: 80, be90: 90, nl100: 100, fr110: 110, ch120: 120, nl130: 130 };
 const INTRO_LEVELS = 6;
@@ -178,7 +179,7 @@ export function levelParams(level, mode = 'normal') {
     // oversteken blijft altijd mogelijk.
     const n = Math.max(0, level - 1);
     return withAutobahn(level, {
-      baseSpeed: 2.6 + 0.8 * n,
+      baseSpeed: 3.4 + 0.8 * n,
       // De gaten blijven elk level kleiner worden (pas rond level 16 op de ondergrens)
       minGapTime: Math.max(1.2 - 0.05 * n, 0.45),
       maxGapTime: Math.max(2.8 - 0.12 * n, Math.max(1.2 - 0.05 * n, 0.45) + 0.35),
@@ -187,7 +188,7 @@ export function levelParams(level, mode = 'normal') {
   }
   const n = Math.max(0, level - 1);
   return withAutobahn(level, {
-    baseSpeed: Math.min(2.4 + 0.6 * n, 10),
+    baseSpeed: Math.min(3.2 + 0.6 * n, 10),
     minGapTime: Math.max(1.3 - 0.05 * n, 0.6),
     maxGapTime: Math.max(3.0 - 0.15 * n, Math.max(1.3 - 0.05 * n, 0.6) + 0.4),
     speedLimit: 70 + 10 * level, // getoond op het matrixbord

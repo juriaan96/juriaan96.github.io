@@ -30,8 +30,9 @@ const bike = (row, dir, mix) => ({ row, dir, speed: 0.42, mix, kind: 'bike' });
 const LANES_NL80 = [bike(1, -1, MIX.bikeNl), road(3, -1, 1.0, MIX.roadNl), road(5, 1, 1.0, MIX.roadNl), bike(7, 1, MIX.bikeNl)];
 const LANES_BE90 = [bike(2, -1, MIX.bikeBe), road(3, -1, 1.0, MIX.roadBe), road(5, 1, 1.0, MIX.roadBe), bike(6, 1, MIX.bikeBe)];
 const LANES_2X2 = [road(2, -1, 0.9, MIX.outer), road(3, -1, 1.15, MIX.inner), road(5, 1, 1.15, MIX.inner), road(6, 1, 0.9, MIX.outer)];
-// Circuit (eindbaas): alles rijdt dezelfde kant op, snel maar met grotere gaten
-const race = (row) => ({ row, dir: 1, speed: 1.2, mix: { f1: 1 }, kind: 'road', gapScale: 1.8 });
+// Circuit (eindbaas): alles rijdt dezelfde kant op, drukker dan een snelweg (kleinere gaten).
+// Eerder waren de raceauto's veel sneller en de gaten groter: dan stond er maar één per strook in beeld.
+const race = (row) => ({ row, dir: 1, speed: 1.0, mix: { f1: 1 }, kind: 'road', gapScale: 0.75 });
 const LANES_CIRCUIT = [race(1), race(2), race(3), race(5), race(6), race(7)];
 
 /** Wat je per land kunt verzamelen (zie game.js), met enkelvoud en meervoud voor meldingen. */

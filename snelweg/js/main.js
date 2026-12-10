@@ -1,15 +1,15 @@
-import { Game, MAX_LEVEL } from './game.js?v=59eeab2';
-import { Renderer } from './render.js?v=59eeab2';
-import { Renderer3D } from './render3d.js?v=59eeab2';
-import { rowKinds, ITEMS } from './themes.js?v=59eeab2';
-import { BASES } from './character.js?v=59eeab2';
-import { Input } from './input.js?v=59eeab2';
-import { createAvatar } from './character.js?v=59eeab2';
-import { Customizer, displayName } from './customizer.js?v=59eeab2';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=59eeab2';
-import { AudioEngine } from './audio.js?v=59eeab2';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE } from './config.js?v=59eeab2';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=59eeab2';
+import { Game, MAX_LEVEL } from './game.js?v=b5dcb9e';
+import { Renderer } from './render.js?v=b5dcb9e';
+import { Renderer3D } from './render3d.js?v=b5dcb9e';
+import { rowKinds, ITEMS } from './themes.js?v=b5dcb9e';
+import { BASES } from './character.js?v=b5dcb9e';
+import { Input } from './input.js?v=b5dcb9e';
+import { createAvatar } from './character.js?v=b5dcb9e';
+import { Customizer, displayName } from './customizer.js?v=b5dcb9e';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=b5dcb9e';
+import { AudioEngine } from './audio.js?v=b5dcb9e';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE } from './config.js?v=b5dcb9e';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=b5dcb9e';
 import {
   loadSettings,
   saveSettings,
@@ -21,7 +21,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=59eeab2';
+} from './storage.js?v=b5dcb9e';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 

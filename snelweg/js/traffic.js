@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=59eeab2';
-import { layoutFor } from './themes.js?v=59eeab2';
+} from './config.js?v=b5dcb9e';
+import { layoutFor } from './themes.js?v=b5dcb9e';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -49,11 +49,11 @@ const TRANSPORT_SPEED = 0.45; // t.o.v. de rijstrooksnelheid
 const TRANSPORT_SPACING = 0.6;
 // Van rijstrook wisselen: eerst knipperen, dan in ±0,6 s opschuiven (alleen als er ruimte is)
 const LANE_CHANGE_FROM = 2; // vanaf dit level
-const LANE_CHANGE_DELAY = [1.5, 4]; // s tussen twee pogingen
+const LANE_CHANGE_DELAY = [0.3, 1.1]; // s tussen twee pogingen (in hogere levels nog korter)
 export const SIGNAL_TIME = 1.2; // s knipperen voordat hij gaat
 export const SHIFT_TIME = 0.6; // s opschuiven naar de andere strook
-const SIGNAL_GIVE_UP = 1.5; // s extra wachten op ruimte, daarna knipperlicht uit
-const LANE_CHANGERS = ['car', 'van', 'motor', 'sport'];
+const SIGNAL_GIVE_UP = 1.5; // s extra wachten op ruimte (die achterligger maakt), daarna knipperlicht uit
+const LANE_CHANGERS = ['car', 'van', 'motor', 'sport', 'f1']; // f1: inhalen op het circuit
 
 /**
  * Hoeveel rijen een voertuig dat van strook wisselt nog naast zijn (nieuwe) strook rijdt, voor
@@ -255,6 +255,43 @@ export class Traffic {
     return i;
   }
 
+  /** Voertuigen in een buurstrook die knipperen om naar deze strook te gaan. */
+  signalsInto(lane) {
+    let out = null;
+    for (const side of [-1, 1]) {
+      const from = this.laneByRow.get(lane.row + side);
+      if (!from || from.dir !== lane.dir) continue;
+      for (const v of from.vehicles) {
+        if (v.signal && !v.shift && v.signal.side === -side) (out || (out = [])).push(v);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Extra "voorligger" voor v vanwege een strookwissel:
+   * - rijdt er vóór v iemand die naar v's strook wil, dan houdt v daar afstand toe (ruimte maken);
+   * - knippert v zelf, dan houdt v ook afstand tot de dichtstbijzijnde voorligger in de doelstrook.
+   */
+  courtesyLeader(lane, v, incoming) {
+    let best = null;
+    let bestGap = Infinity;
+    const consider = (u) => {
+      if (u === v) return;
+      const gap = gapBetween(lane.dir, u, v);
+      if (gap > -u.length && gap < bestGap) {
+        best = u;
+        bestGap = gap;
+      }
+    };
+    if (incoming) for (const u of incoming) consider(u);
+    if (v.signal && !v.shift) {
+      const to = this.laneByRow.get(lane.row + v.signal.side);
+      if (to && to.dir === lane.dir) for (const u of to.vehicles) consider(u);
+    }
+    return best;
+  }
+
   updateLaneChanges(dt) {
     // Lopende wissels: opschuiven afmaken
     for (const s of this.shifting) s.v.shift.t += dt;
@@ -287,15 +324,19 @@ export class Traffic {
     // Af en toe begint er iemand te knipperen
     this.laneChangeIn -= dt;
     if (this.laneChangeIn > 0) return;
-    this.laneChangeIn = this.between(LANE_CHANGE_DELAY);
+    // Hoe hoger het level, hoe vaker (tot 2× zo vaak vanaf level 12)
+    this.laneChangeIn = this.between(LANE_CHANGE_DELAY) / Math.min(2, 1 + Math.max(0, this.level - 2) * 0.1);
     const options = [];
     for (const lane of this.lanes) {
       for (const side of [-1, 1]) {
         if (!this.neighbourLane(lane, side)) continue;
         for (const v of lane.vehicles) {
+          // Op het moment van wisselen (na het knipperen) moet hij nog goed in beeld zijn; bij hoge
+          // snelheid begint hij dus al te knipperen als hij net binnenkomt.
           const centre = v.x + v.length / 2;
-          // In beeld (zodat je het knipperen ziet) en nog niet bezig met iets anders
-          if (centre < 1 || centre > COLS - 1 || v.signal || v.shift || v.skid !== undefined) continue;
+          const later = centre + lane.dir * v.speed * (SIGNAL_TIME + SHIFT_TIME * 0.5);
+          if (centre < -3 || centre > COLS + 3 || later < 1.5 || later > COLS - 1.5) continue;
+          if (v.signal || v.shift || v.skid !== undefined) continue;
           if (!LANE_CHANGERS.includes(v.type) || v.emergency || v.fixed) continue;
           // Alleen knipperen als er nu al ruim plek is (anders knippert hij voor niets)
           if (this.roomIn(this.neighbourLane(lane, side), v, 0.7, SIGNAL_TIME) < 0) continue;
@@ -538,7 +579,9 @@ export class Traffic {
   planNext(lane) {
     const mix = this.params.autobahn && lane.autobahnMix ? lane.autobahnMix : lane.mix;
     const type = pickWeighted(mix, this.rng);
-    const speed = this.params.baseSpeed * lane.speed * VEHICLE_TYPES[type].speed;
+    let speed = this.params.baseSpeed * lane.speed * VEHICLE_TYPES[type].speed;
+    // Raceauto's zijn niet allemaal even snel: snelle lopen in en halen in via een andere strook
+    if (type === 'f1') speed *= 0.88 + this.rng() * 0.24;
     const { minGapTime, maxGapTime } = this.params;
     const gapTime = (minGapTime + this.rng() * (maxGapTime - minGapTime)) * (lane.gapScale || 1);
     lane.next = { type, speed, gap: gapTime * speed };
@@ -548,6 +591,8 @@ export class Traffic {
     const { minGapTime } = this.params;
     const vs = lane.vehicles;
     const anyWreck = this.wrecks.length > 0;
+    // Strookwissels: wie wil invoegen (knippert naar deze strook) en naar welke strook knipper ik?
+    const incoming = this.signalsInto(lane);
     for (let i = 0; i < vs.length; i++) {
       const v = vs[i];
       // Wrak voor je: stoppen (de rij erachter staat stil tot het is weggesleept)
@@ -577,6 +622,17 @@ export class Traffic {
         if (gap < safe * 1.5) target = Math.min(target, leader.speed);
         tooClose = gap < safe;
         if (tooClose) v.speed = Math.min(v.speed, leader.speed);
+      }
+      // Ruimte maken voor iemand die wil invoegen, en als ik zelf knipper: alvast afstand
+      // houden tot mijn nieuwe voorligger. Zo is er na het knipperen bijna altijd plek.
+      const extra = this.courtesyLeader(lane, v, incoming);
+      if (extra) {
+        const gap = gapBetween(lane.dir, extra, v);
+        if (gap < safe * 1.5) target = Math.min(target, extra.speed * 0.95);
+        if (gap < safe) {
+          tooClose = true;
+          v.speed = Math.min(v.speed, extra.speed);
+        }
       }
       if (wreckGap < safe * 1.5) {
         target = 0;
