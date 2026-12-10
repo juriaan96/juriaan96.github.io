@@ -190,7 +190,7 @@ function onCollect({ item, points }) {
     audio.play('finish');
   } else {
     const msg = `${count} ${count === 1 ? words[0] : words[1]} verzameld`;
-    if (game.mode !== 'duel') game.setMessage({ title: `+${points} · ${words[0]}!`, text: msg, toast: true }, 1.1);
+    if (game.mode !== 'duel') game.setMessage({ points: `+${points}`, title: `${words[0]}!`, text: msg, toast: true }, 1.1);
     announce(`${words[0]}! ${msg}.`);
   }
 }
@@ -1217,6 +1217,15 @@ function syncHud() {
   if (shown.message !== game.message) {
     shown.message = game.message;
     const m = game.message;
+    // Punten (bijv. +75) bovenin de HUD-balk, zodat ze niet over de voertuigen en de weg vallen
+    const pts = $('hud-points');
+    pts.hidden = !(m && m.points);
+    if (m && m.points) {
+      pts.querySelector('.pts').textContent = m.points;
+      pts.querySelector('.pts-text').textContent = [m.title, m.text].filter(Boolean).join(' · ');
+      toast.hidden = true;
+      return;
+    }
     toast.hidden = !m;
     if (m) {
       toast.querySelector('.toast-title').textContent = m.title || '';
@@ -1235,6 +1244,7 @@ function frame(now) {
   renderer.draw(game, dt);
   checkRenderer3d();
   updateAudio();
+  audio.keepAlive(); // geluid weer aanzetten als de browser het heeft laten vallen
   updateVibration(now);
   updateSensor(now);
   syncHud();

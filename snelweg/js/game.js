@@ -501,8 +501,10 @@ export class Game {
     this.onEvent('finish', { bonus });
     this.setMessage(
       {
+        // points: in de HUD-balk bovenin tonen, niet over de weg (zie syncHud in main.js)
+        points: `+${bonus}`,
         title: 'Overgestoken!',
-        text: `+${bonus} punten (tijdbonus ${timeBonus}${this.multiplier > 1 ? `, ×${this.multiplier}` : ''})`,
+        text: `tijdbonus ${timeBonus}${this.multiplier > 1 ? `, ×${this.multiplier}` : ''}`,
         toast: true,
       },
       LEVEL_CLEAR_PAUSE,

@@ -1056,6 +1056,42 @@ html.smartboard .settings input[type='checkbox'] {
   }
 }
 
+/* Behaalde punten in de HUD-balk, tussen de tellers en de knoppen */
+.hud-points {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+  margin-left: auto;
+  margin-right: auto;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.hud-points .pts {
+  color: var(--accent);
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+
+.hud-points .pts-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg);
+  font-weight: 700;
+}
+
+.hud-points:not([hidden]) {
+  animation: points-in 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes points-in {
+  from {
+    transform: translateY(-10px) scale(0.7);
+    opacity: 0;
+  }
+}
+
 /* Smalle schermen: HUD compacter, zodat alles (ook de pauzeknop) op één regel past */
 .hud-item .label,
 .hud-item .value {
