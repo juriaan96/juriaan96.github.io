@@ -55,16 +55,78 @@ VEHICLE_TYPES.begeleider = { length: 1.5, speed: 1, colors: ['#ffd60a'] };
 VEHICLE_TYPES.f1 = { length: 1.6, speed: 1.5, colors: ['#dc2626', '#f97316', '#1d4ed8', '#16a34a', '#facc15', '#e5e7eb', '#111827', '#0ea5e9'] };
 export const TRANSPORT_CONVOY = ['begeleider', 'blade', 'begeleider'];
 
+// --- Willekeur per spel -------------------------------------------------------------------
+// Kaart, weer en gebeurtenissen worden per level willekeurig gekozen, maar vast binnen één spel
+// (hetzelfde level geeft binnen een spel steeds hetzelfde resultaat; een nieuw spel is anders).
+// Daarvoor een "zaadje" per spel en een kleine deterministische generator (mulberry32).
+
+let runSeed = (Math.random() * 4294967296) >>> 0;
+const themeMemo = new Map(); // gekozen kaart per level binnen dit spel
+
+/** Nieuw willekeurig verloop (aanroepen bij het begin van elk spel). */
+export function newRunSeed(seed) {
+  runSeed = (seed === undefined ? Math.random() * 4294967296 : seed) >>> 0;
+  themeMemo.clear();
+}
+
+function levelRng(level, salt) {
+  let a = (runSeed ^ Math.imul(level + 1, 2654435761) ^ Math.imul(salt + 1, 40503)) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Kaarten die na de kennismakingsronde (levels 1–6) willekeurig terugkomen
+const ROAD_THEMES = ['nl80', 'be90', 'nl100', 'fr110', 'ch120', 'nl130', 'de'];
+// Snelheid op het bord bij elke kaart (de Autobahn heeft geen limiet; zie AUTOBAHN_ABOVE)
+const THEME_LIMIT = { nl80: 80, be90: 90, nl100: 100, fr110: 110, ch120: 120, nl130: 130 };
+const INTRO_LEVELS = 6;
+export const RANDOM_FROM = 3; // vanaf dit level kan er weer of een gebeurtenis zijn
+const WEATHER_CHANCE = 0.4;
+const EVENT_CHANCE = 0.35;
+
+/**
+ * Kaart (wegtype) van een level. Levels 1–6: elke kaart één keer, van provinciale weg tot
+ * Afsluitdijk. Daarna willekeurig, nooit twee keer dezelfde kaart achter elkaar.
+ */
+export function themeForLevel(level, boss = bossFor(level)) {
+  if (boss === 'circuit') return 'circuit';
+  if (level <= INTRO_LEVELS) return themeIdFor(70 + 10 * level);
+  const memo = themeMemo.get(level);
+  if (memo) return memo;
+  // Vergelijk met de kaart die het vorige level écht had (dus na diens eigen correctie)
+  const prev = themeForLevel(level - 1);
+  let i = Math.floor(levelRng(level, 1)() * ROAD_THEMES.length);
+  if (ROAD_THEMES[i] === prev) i = (i + 1 + Math.floor(levelRng(level, 2)() * (ROAD_THEMES.length - 1))) % ROAD_THEMES.length;
+  themeMemo.set(level, ROAD_THEMES[i]);
+  return ROAD_THEMES[i];
+}
+
+/** Eindbaas van een level: 'transport' (5, 15, 25 …), 'circuit' (10, 20, 30 …) of ''. */
+function bossFor(level) {
+  return level % 5 === 0 ? (level % 10 === 0 ? 'circuit' : 'transport') : '';
+}
+
 /**
  * Wat er extra gebeurt in een level (alleen uiterlijk en verkeer, zie traffic.js en de renderers):
  * - boss:    elk vijfde level een eindbaas: 'transport' (5, 15, 25 …) of 'circuit' (10, 20, 30 …)
- * - weather: vanaf level 8 wisselend 'rain', 'fog', 'night', 'clear'
- * - event:   vanaf level 8 soms 'works' (wegwerkzaamheden) of 'jam' (spitsfile), niet bij een eindbaas
+ * - weather: vanaf level 3 met 40% kans 'rain', 'fog' of 'night', anders 'clear'
+ * - event:   vanaf level 3 met 35% kans 'works' (wegwerkzaamheden) of 'jam' (spitsfile),
+ *            niet bij een eindbaas
+ * Willekeurig per spel, op elke kaart (zie themeForLevel).
  */
 export function levelExtras(level) {
-  const boss = level % 5 === 0 ? (level % 10 === 0 ? 'circuit' : 'transport') : '';
-  const weather = level >= 8 ? ['rain', 'fog', 'night', 'clear'][(level - 8) % 4] : 'clear';
-  const event = !boss && level >= 8 ? ['works', 'jam', ''][level % 3] : '';
+  const boss = bossFor(level);
+  const rng = levelRng(level, 3);
+  let weather = 'clear';
+  if (level >= RANDOM_FROM && rng() < WEATHER_CHANCE) weather = ['rain', 'fog', 'night'][Math.floor(rng() * 3)];
+  let event = '';
+  const roll = rng();
+  if (!boss && level >= RANDOM_FROM && roll < EVENT_CHANCE) event = rng() < 0.5 ? 'works' : 'jam';
   return { boss, weather, event };
 }
 
@@ -132,8 +194,13 @@ export function levelParams(level, mode = 'normal') {
 function withAutobahn(level, params) {
   // theme: soort weg (zie themes.js); bij de eindbaas "circuit" een racecircuit
   const extras = levelExtras(level);
-  const theme = extras.boss === 'circuit' ? 'circuit' : themeIdFor(params.speedLimit);
-  return { ...params, ...extras, theme, autobahn: theme === 'de' };
+  const theme = themeForLevel(level, extras.boss);
+  // Het bord toont de limiet van de kaart; de moeilijkheid (snelheid) komt van het level.
+  // Autobahn: altijd boven AUTOBAHN_ABOVE (geen limiet).
+  let speedLimit = params.speedLimit;
+  if (THEME_LIMIT[theme]) speedLimit = THEME_LIMIT[theme];
+  else if (theme === 'de') speedLimit = Math.max(AUTOBAHN_ABOVE + 10, params.speedLimit);
+  return { ...params, speedLimit, ...extras, theme, autobahn: theme === 'de' };
 }
 
 // Extra pauze verdienen: elke 1000 punten is 1 minuut, maximaal 15; 3 beurten van 3 levens

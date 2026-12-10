@@ -523,7 +523,11 @@ export class Traffic {
 
   /** Geeft het voertuig (of wrak) terug dat het bereik [xMin, xMax] in deze rij raakt, of null. */
   hitTest(row, xMin, xMax) {
-    for (const w of this.wrecks) {
+    // Op het gras (startberm, middenberm, overkant) ben je veilig: een uitstekend wrak van een
+    // aanrijding op de weg ernaast kan je daar niet raken.
+    const kind = this.layout && this.layout.kinds ? this.layout.kinds[row] : '';
+    const onGrass = kind === 'start' || kind === 'finish' || kind === 'median' || kind === 'verge';
+    for (const w of onGrass ? [] : this.wrecks) {
       if (w.phase === 'fade') continue;
       const [hx, hy] = wreckExtent(w);
       if (Math.abs(w.y - (row + 0.5)) < hy + 0.2 && w.x - hx + 0.1 < xMax && w.x + hx - 0.1 > xMin) return w.v;

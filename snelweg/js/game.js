@@ -11,6 +11,7 @@ import {
   TIME_BONUS_PER_SECOND,
   PAUZE_ATTEMPTS,
   levelParams,
+  newRunSeed,
 } from './config.js';
 import { Traffic } from './traffic.js';
 import { THEMES, pickPlace } from './themes.js';
@@ -140,6 +141,8 @@ export class Game {
    * @param {object} [opts] duel: { level: verkeersdrukte, resetWins: stand op 0 }
    */
   newGame(mode = 'normal', opts = {}) {
+    // Elk spel (en elke beurt) een eigen willekeurige reeks kaarten, weer en gebeurtenissen
+    newRunSeed(opts.seed);
     this.mode = mode;
     this.level = opts.level || 1;
     // Oefenen: level gekozen of overgeslagen; telt niet voor de highscores
