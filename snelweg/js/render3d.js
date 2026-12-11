@@ -16,12 +16,12 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=7249ddc';
-import { drawCharacter } from './character.js?v=7249ddc';
-import { PLAYER_COLORS, shade } from './render.js?v=7249ddc';
-import { THEMES, rowKinds } from './themes.js?v=7249ddc';
-import { laneShift } from './traffic.js?v=7249ddc';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=7249ddc';
+import { COLS, ROWS } from './config.js?v=a01bbb9';
+import { drawCharacter } from './character.js?v=a01bbb9';
+import { PLAYER_COLORS, shade } from './render.js?v=a01bbb9';
+import { THEMES, rowKinds } from './themes.js?v=a01bbb9';
+import { laneShift } from './traffic.js?v=a01bbb9';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=a01bbb9';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
@@ -1110,28 +1110,161 @@ export class Renderer3D {
     });
   }
 
-  /** Regen: neerkletterende strepen over het hele beeld (en iets donkerder). */
-  drawRain(prog) {
+  /** Regen: windvlagen (zelfde formule als 2D, zodat het er hetzelfde uitziet). */
+  rainWind() {
+    const t = this.time;
+    return this.reducedMotion ? -0.15 : -0.22 + 0.12 * Math.sin(t * 0.6) + 0.05 * Math.sin(t * 2.3);
+  }
+
+  /** Regen op de grond: plassen op de weg en opspattend water achter rijdende voertuigen. */
+  drawRainGround(game, prog) {
+    const Rg = [1, 0, 0];
+    const Ug = [0, 0, -1];
+    const key = `${game.level}:${game.params.theme}:${this.rows}`;
+    if (!this.puddles || this.puddles.key !== key) {
+      // Vaste plassen per level (zelfde plek zolang je het level speelt)
+      let s = 0;
+      for (let i = 0; i < key.length; i++) s = (s * 31 + key.charCodeAt(i)) >>> 0;
+      const rnd = () => {
+        s = (s + 0x6d2b79f5) >>> 0;
+        let x = Math.imul(s ^ (s >>> 15), 1 | s);
+        x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+      };
+      const list = [];
+      for (const lane of game.traffic.lanes) {
+        if (lane.kind !== 'road') continue;
+        const n = rnd() < 0.5 ? 1 : 2;
+        for (let i = 0; i < n; i++) list.push({ x: 0.8 + rnd() * (COLS - 1.6), z: lane.row + 0.3 + rnd() * 0.4, w: 0.8 + rnd() * 1.1, d: 0.3 + rnd() * 0.25 });
+      }
+      this.puddles = { key, list };
+    }
+    for (const p of this.puddles.list) this.quads.add([p.x, 0.012, p.z], Rg, Ug, p.w, p.d);
+    this.drawQuads(
+      prog,
+      this.canvasTex('puddle', 64, 32, (ctx) => {
+        const g = ctx.createRadialGradient(32, 16, 2, 32, 16, 30);
+        g.addColorStop(0, 'rgba(170, 190, 215, 0.75)');
+        g.addColorStop(0.6, 'rgba(120, 140, 170, 0.5)');
+        g.addColorStop(1, 'rgba(60, 70, 90, 0)');
+        ctx.setTransform(1, 0, 0, 0.5, 0, 8);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, -16, 64, 64);
+      }),
+      [1, 1, 1, 0.7],
+    );
+
+    // Opspattend water: zachte witte wolkjes achter de achterwielen
+    const camU = [0, Math.cos(this.pitch), -Math.sin(this.pitch)];
+    for (const lane of game.traffic.lanes) {
+      if (lane.kind !== 'road') continue;
+      for (const v of lane.vehicles) {
+        if (!(v.speed >= 1) || v.x + v.length < -2 || v.x > COLS + 2) continue;
+        const k = Math.min(1, v.speed / 8);
+        const rear = lane.dir > 0 ? v.x - 0.15 : v.x + v.length + 0.15;
+        const flick = 0.85 + 0.15 * Math.sin(this.time * 23 + v.x * 3);
+        const s = (0.45 + 0.55 * k) * flick;
+        this.quads.add([rear, 0.18 * s, lane.row + 0.5], [1, 0, 0], camU, 1.1 * s, 0.42 * s);
+      }
+    }
+    this.drawQuads(
+      prog,
+      this.canvasTex('spray', 64, 32, (ctx) => {
+        const g = ctx.createRadialGradient(32, 22, 1, 32, 22, 30);
+        g.addColorStop(0, 'rgba(235, 242, 252, 0.8)');
+        g.addColorStop(1, 'rgba(235, 242, 252, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 32);
+      }),
+      [1, 1, 1, 0.55],
+    );
+  }
+
+  /** Regendruppels in de wereld (met diepte, wind en spatjes op de grond). */
+  drawRainDrops(game, prog, dt) {
+    const rows = this.rows;
+    const N = 230;
+    const st = this.rain || (this.rain = { drops: [], splashes: [] });
+    const spawn = (d, top) => {
+      d.x = -3 + Math.random() * (COLS + 6);
+      d.z = -1.5 + Math.random() * (rows + 2.5);
+      d.y = top ? 4 + Math.random() * 2 : Math.random() * 6;
+      d.v = 9 + Math.random() * 4;
+      d.len = 0.3 + Math.random() * 0.25;
+      return d;
+    };
+    while (st.drops.length < N) st.drops.push(spawn({}, false));
+    const wind = this.rainWind();
+    const U = [wind, 1, 0];
+    const ul = Math.hypot(U[0], U[1]);
+    U[0] /= ul;
+    U[1] /= ul;
+    for (const d of st.drops) {
+      d.y -= d.v * dt;
+      d.x += wind * d.v * dt;
+      if (d.y <= 0) {
+        if (st.splashes.length < 60 && d.z > 0 && d.z < rows) st.splashes.push({ x: d.x, z: d.z, t: 0 });
+        spawn(d, true);
+      }
+      this.quads.add([d.x, d.y + d.len / 2, d.z], [1, 0, 0], U, 0.032, d.len);
+    }
+    this.drawQuads(
+      prog,
+      this.canvasTex('drop', 8, 64, (ctx) => {
+        const g = ctx.createLinearGradient(0, 0, 0, 64);
+        g.addColorStop(0, 'rgba(220, 232, 250, 0)');
+        g.addColorStop(1, 'rgba(235, 244, 255, 1)');
+        ctx.fillStyle = g;
+        ctx.fillRect(2, 0, 4, 64);
+      }),
+      [1, 1, 1, 0.7],
+    );
+
+    // Spatjes: een uitdijend ringetje, in 3 groepjes op leeftijd (één kleur per tekenbeurt)
+    const LIFE = 0.32;
+    const ring = this.canvasTex('ring-thin', 64, 64, (ctx) => {
+      ctx.strokeStyle = '#e6eefa';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(32, 32, 26, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    for (let b = 0; b < 3; b++) {
+      let any = false;
+      for (const s of st.splashes) {
+        const k = s.t / LIFE;
+        if (Math.min(2, Math.floor(k * 3)) !== b) continue;
+        const r = 0.06 + 0.2 * k;
+        this.quads.add([s.x, 0.03, s.z], [1, 0, 0], [0, 0, -1], r, r * 0.8);
+        any = true;
+      }
+      if (any) this.drawQuads(prog, ring, [1, 1, 1, 0.7 - b * 0.22]);
+    }
+    for (const s of st.splashes) s.t += dt;
+    st.splashes = st.splashes.filter((s) => s.t < LIFE);
+  }
+
+  /** Regen: iets donkerder beeld en af en toe een bliksemflits. */
+  drawRain(prog, dt) {
     this.useTex(IDENTITY, 0);
     this.quads.add([0, 0, 0], [1, 0, 0], [0, 1, 0], 2, 2);
     this.drawQuads(prog, this.white, [0.2, 0.28, 0.4, 0.16]);
-    const streaks = this.canvasTex('rain', 128, 128, (ctx) => {
-      ctx.strokeStyle = 'rgba(225, 235, 255, 0.7)';
-      ctx.lineWidth = 1.4;
-      for (let i = 0; i < 46; i++) {
-        const x = (i * 37) % 128;
-        const y = (i * 71) % 128;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x - 4, y + 18);
-        ctx.stroke();
+    if (!this.reducedMotion) {
+      if (this.flashNext === undefined) this.flashNext = 22 + Math.random() * 25;
+      this.flashNext -= dt;
+      if (this.flashNext <= 0) {
+        this.flashT = 0;
+        this.flashNext = 22 + Math.random() * 25;
       }
-    });
-    const off = (this.time * 1.8) % 1;
-    for (let i = 0; i < 3; i++) {
-      for (let j = 0; j < 3; j++) this.quads.add([-1 + i, 1.5 - j - off, 0], [1, 0, 0], [0, 1, 0], 1, 1);
+      if (this.flashT !== undefined && this.flashT < 0.45) {
+        const t = this.flashT;
+        // Twee korte flitsen achter elkaar
+        const a = t < 0.08 ? 0.5 : t < 0.16 ? 0.1 : t < 0.24 ? 0.38 : 0.38 * (1 - (t - 0.24) / 0.21);
+        this.quads.add([0, 0, 0], [1, 0, 0], [0, 1, 0], 2, 2);
+        this.drawQuads(prog, this.white, [0.92, 0.95, 1, Math.max(0, a)]);
+        this.flashT += dt;
+      }
     }
-    this.drawQuads(prog, streaks, [1, 1, 1, 0.8]);
     this.useTex(this.vp, 1);
   }
 
@@ -1422,6 +1555,7 @@ export class Renderer3D {
     }
     this.drawQuads(tex, this.blob, [1, 1, 1, 1]);
     if (env.weather === 'night') this.drawLightPools(game, tex);
+    if (env.weather === 'rain') this.drawRainGround(game, tex);
 
     // Blauwe gloed van zwaailichten
     if (this.glows.length) {
@@ -1499,13 +1633,20 @@ export class Renderer3D {
       game.players.forEach((p, i) => this.drawPlayer(game, p, game.mode === 'duel' ? i : -1, overlays));
     }
 
+    // Regendruppels: met diepte (achter auto's langs), maar zonder de diepte te beschrijven
+    if (env.weather === 'rain') {
+      gl.depthMask(false);
+      this.useTex(this.vp, 1);
+      this.drawRainDrops(game, tex, game.paused ? 0 : dt);
+    }
+
     // Altijd bovenop: "AU!", sterretjes, nummerbolletjes
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     this.useTex(this.vp, 0);
     for (const o of overlays) o();
 
-    if (env.weather === 'rain') this.drawRain(tex);
+    if (env.weather === 'rain') this.drawRain(tex, game.paused ? 0 : dt);
 
     // Noncha "even kijken": in- en uitfaden naar zwart
     const dark = game.darkness;

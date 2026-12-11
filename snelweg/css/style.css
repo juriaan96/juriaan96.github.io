@@ -320,6 +320,46 @@ input:focus-visible {
   outline-color: #fff;
 }
 
+/* Bediening met een controller: altijd een duidelijke focusrand (ook in oude browsers) */
+.pad-nav .btn:focus,
+.pad-nav .icon-btn:focus,
+.pad-nav [role='tab']:focus,
+.pad-nav [role='radio']:focus,
+.pad-nav input:focus,
+.pad-nav a:focus {
+  outline: 3px solid #ffd400;
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pad-nav .btn.primary:focus {
+  outline-color: #fff;
+}
+
+.pad-toast {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 50;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background: rgba(20, 24, 30, 0.92);
+  color: #fff;
+  font-weight: 700;
+  pointer-events: none;
+  opacity: 0;
+  -webkit-transform: translate(-50%, -10px);
+  transform: translate(-50%, -10px);
+  -webkit-transition: opacity 0.25s, -webkit-transform 0.25s;
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+.pad-toast.is-visible {
+  opacity: 1;
+  -webkit-transform: translate(-50%, 0);
+  transform: translate(-50%, 0);
+}
+
 .soon {
   padding: 0.1rem 0.4rem;
   border-radius: 6px;

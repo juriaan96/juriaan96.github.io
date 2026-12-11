@@ -1,15 +1,16 @@
-import { Game, MAX_LEVEL } from './game.js?v=7249ddc';
-import { Renderer } from './render.js?v=7249ddc';
-import { Renderer3D } from './render3d.js?v=7249ddc';
-import { rowKinds, ITEMS } from './themes.js?v=7249ddc';
-import { BASES } from './character.js?v=7249ddc';
-import { Input } from './input.js?v=7249ddc';
-import { createAvatar } from './character.js?v=7249ddc';
-import { Customizer, displayName } from './customizer.js?v=7249ddc';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=7249ddc';
-import { AudioEngine } from './audio.js?v=7249ddc';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=7249ddc';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=7249ddc';
+import { Game, MAX_LEVEL } from './game.js?v=a01bbb9';
+import { Renderer } from './render.js?v=a01bbb9';
+import { Renderer3D } from './render3d.js?v=a01bbb9';
+import { rowKinds, ITEMS } from './themes.js?v=a01bbb9';
+import { BASES } from './character.js?v=a01bbb9';
+import { Input } from './input.js?v=a01bbb9';
+import { Gamepads } from './gamepad.js?v=a01bbb9';
+import { createAvatar } from './character.js?v=a01bbb9';
+import { Customizer, displayName } from './customizer.js?v=a01bbb9';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=a01bbb9';
+import { AudioEngine } from './audio.js?v=a01bbb9';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=a01bbb9';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=a01bbb9';
 import {
   loadSettings,
   saveSettings,
@@ -21,7 +22,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=7249ddc';
+} from './storage.js?v=a01bbb9';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -671,6 +672,103 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   handleMenuKey(e);
+});
+
+// --- Controller (gamepad) ----------------------------------------------------------
+// Kruisje of linker stick = lopen (en door menu's), knop 2/A = kiezen, knop 3/B = terug,
+// start = pauze. Samen spelen: eerste controller = speler 1, tweede = speler 2.
+
+/** Doet alsof er een toets is ingedrukt, zodat menu's precies zo werken als met het toetsenbord. */
+function fakeKey(code) {
+  return { code, key: code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, preventDefault() {} };
+}
+
+function padNav() {
+  document.documentElement.classList.add('pad-nav'); // focusrand zichtbaar maken
+}
+window.addEventListener('pointerdown', () => document.documentElement.classList.remove('pad-nav'), { capture: true });
+
+function padMenuDir(dx, dy) {
+  const active = document.activeElement;
+  const screen = screens[current];
+  // Schuifje (volume, zoom): links/rechts verschuift
+  if (dx && active && active.type === 'range') {
+    if (dx > 0) active.stepUp();
+    else active.stepDown();
+    active.dispatchEvent(new Event('input', { bubbles: true }));
+    active.dispatchEvent(new Event('change', { bubbles: true }));
+    return;
+  }
+  // Nog niets gekozen in dit scherm: begin bij het eerste
+  if (screen && (!active || !screen.contains(active))) {
+    focusFirst(screen);
+    return;
+  }
+  const role = active && active.getAttribute('role');
+  if (dx && role !== 'tab' && role !== 'radio') {
+    // Links/rechts tussen knoppen (zoals pijltjes omhoog/omlaag)
+    handleMenuKey(fakeKey(dx > 0 ? 'ArrowDown' : 'ArrowUp'));
+    return;
+  }
+  handleMenuKey(fakeKey(dy < 0 ? 'ArrowUp' : dy > 0 ? 'ArrowDown' : dx < 0 ? 'ArrowLeft' : 'ArrowRight'));
+}
+
+function padOk() {
+  const screen = screens[current];
+  if (!screen) return;
+  const active = document.activeElement;
+  if (!active || !screen.contains(active) || active === document.body) {
+    focusFirst(screen);
+    return;
+  }
+  if (active.type === 'text') {
+    // Naam typen kan niet met een controller: ga door naar de volgende knop
+    handleMenuKey(fakeKey('ArrowDown'));
+    return;
+  }
+  active.click();
+}
+
+let padToastTimer = 0;
+function padToast(text) {
+  let el = document.querySelector('.pad-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'pad-toast';
+    el.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.add('is-visible');
+  clearTimeout(padToastTimer);
+  padToastTimer = setTimeout(() => el.classList.remove('is-visible'), 2500);
+  announce(text);
+}
+
+const gamepads = new Gamepads({
+  onDir: (dx, dy, pad, isRepeat) => {
+    audio.unlock();
+    padNav();
+    if (current === 'game') {
+      if (!isRepeat) game.handleMove(dx, dy, game.mode === 'duel' ? Math.min(pad, 1) : 0);
+      return;
+    }
+    padMenuDir(dx, dy);
+  },
+  onButton: (name) => {
+    audio.unlock();
+    padNav();
+    if (current === 'game') {
+      if (name === 'start' || name === 'back') pauseGame();
+      else if (name === 'where' || name === 'ok') where();
+      else if (name === 'view') actions.view();
+      return;
+    }
+    if (name === 'ok' || (name === 'start' && current !== 'pause')) padOk();
+    else if (name === 'start' && current === 'pause') resumeGame();
+    else if (name === 'back') handleMenuKey(fakeKey('Escape'));
+  },
+  onConnect: (connected) => padToast(connected ? '🎮 Controller aangesloten' : '🎮 Controller losgekoppeld'),
 });
 
 /** Menu's zijn volledig met het toetsenbord te bedienen (ook pijltjes). */
@@ -1405,6 +1503,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); // grote sprongen (tab weg) afkappen
   last = now;
+  gamepads.poll(now, current !== 'game');
   game.update(dt);
   renderer.draw(game, dt);
   checkRenderer3d();

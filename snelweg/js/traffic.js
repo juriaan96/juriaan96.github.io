@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=7249ddc';
-import { layoutFor } from './themes.js?v=7249ddc';
+} from './config.js?v=a01bbb9';
+import { layoutFor } from './themes.js?v=a01bbb9';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen

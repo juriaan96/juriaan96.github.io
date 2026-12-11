@@ -16,10 +16,10 @@ import {
   WHEEL_MAX_LIVES,
   levelParams,
   newRunSeed,
-} from './config.js?v=7249ddc';
-import { Traffic } from './traffic.js?v=7249ddc';
-import { THEMES, pickPlace } from './themes.js?v=7249ddc';
-import { Player } from './player.js?v=7249ddc';
+} from './config.js?v=a01bbb9';
+import { Traffic } from './traffic.js?v=a01bbb9';
+import { THEMES, pickPlace } from './themes.js?v=a01bbb9';
+import { Player } from './player.js?v=a01bbb9';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
