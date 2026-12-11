@@ -1521,12 +1521,18 @@ html.smartboard .settings input[type='checkbox'] {
     height: min(320px, 42vh, 70vw);
   }
 }
+/* Rond kader: het draaiende (vierkante) canvas steekt anders met zijn hoeken uit (scrollbalk) */
+.wheel-disc {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
 .wheel-wrap canvas {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 50%;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
 }
 .wheel-pointer {
   position: absolute;

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f1216" />
     <title>Snelweg Oversteken</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/style.css?v=375f5f8" />
+    <link rel="stylesheet" href="css/style.css?v=7249ddc" />
     <script>
       // Startcontrole (bewust geen module en oude syntax): als het spel niet opstart, bijvoorbeeld
       // in een verouderde browser op een digibord, tonen we een duidelijke melding met de
@@ -38,7 +38,7 @@
         setTimeout(report, 8000);
       })();
     </script>
-    <script type="module" src="js/main.js?v=375f5f8"></script>
+    <script type="module" src="js/main.js?v=7249ddc"></script>
   </head>
   <body>
     <div id="app">
@@ -97,7 +97,7 @@
       </div>
 
       <!-- Versie en pushtijd (bij het live zetten ingevuld door het deploy-script) -->
-      <div id="version" class="version" aria-hidden="true">versie 375f5f8 · 11-12-2026 10:12</div>
+      <div id="version" class="version" aria-hidden="true">versie 7249ddc · 11-12-2026 10:17</div>
 
       <!-- Meldingen voor schermlezers (onzichtbaar) -->
       <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -344,7 +344,7 @@
           <p id="wheel-intro" class="note"></p>
           <div class="wheel-wrap" aria-hidden="true">
             <div class="wheel-pointer"></div>
-            <canvas id="wheel-canvas" width="360" height="360"></canvas>
+            <div class="wheel-disc"><canvas id="wheel-canvas" width="360" height="360"></canvas></div>
           </div>
           <p id="wheel-result" class="wheel-result" role="status" aria-live="polite"></p>
           <nav class="menu">
