@@ -16,10 +16,10 @@ import {
   WHEEL_MAX_LIVES,
   levelParams,
   newRunSeed,
-} from './config.js?v=a01bbb9';
-import { Traffic } from './traffic.js?v=a01bbb9';
-import { THEMES, pickPlace } from './themes.js?v=a01bbb9';
-import { Player } from './player.js?v=a01bbb9';
+} from './config.js?v=8467baa';
+import { Traffic } from './traffic.js?v=8467baa';
+import { THEMES, pickPlace } from './themes.js?v=8467baa';
+import { Player } from './player.js?v=8467baa';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -45,6 +45,25 @@ const ITEM_POINTS = 25; // × level
 const WEATHER_NAMES = { rain: 'regen', fog: 'mist', night: 'nacht' };
 export const MAX_LEVEL = 30;
 
+/** Online race: startkolom per speler-id, om en om links en rechts van het midden. */
+export function raceStartCol(id) {
+  const mid = Math.floor(COLS / 2);
+  const k = ((id - 1) % (COLS - 1)) + 1; // 1, 2, 3, ...
+  const off = (k % 2 ? 1 : -1) * Math.floor(k / 2);
+  return Math.max(0, Math.min(COLS - 1, mid + off));
+}
+
+/** Vaste reeks "willekeurige" getallen (online race: iedereen hetzelfde verkeer). */
+function seededRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /**
  * Spelstatus: 'ready' | 'playing' | 'hit' | 'levelclear' | 'wheel' (rad van fortuin tussen twee
  * levels) | 'gameover' | 'duelwon' | 'duelover'.
@@ -58,8 +77,13 @@ export const MAX_LEVEL = 30;
  * In samen spelen bevat data.player de index van de speler (0 of 1).
  */
 export class Game {
-  constructor({ onGameOver = () => {}, onEvent = () => {}, onDuelOver = () => {}, onWheel = () => {} } = {}) {
+  constructor({ onGameOver = () => {}, onEvent = () => {}, onDuelOver = () => {}, onWheel = () => {}, onRaceFinish = () => {} } = {}) {
     this.onGameOver = onGameOver;
+    this.onRaceFinish = onRaceFinish;
+    // Online race: andere spelers als doorzichtige poppetjes { id, name, look, x, y, hit }
+    this.ghosts = [];
+    this.spectator = false; // hostscherm: alleen kijken, geen eigen poppetje
+    this.raceRound = 0;
     this.onWheel = onWheel;
     this.onDuelOver = onDuelOver;
     this.onEvent = onEvent;
@@ -201,6 +225,12 @@ export class Game {
   newGame(mode = 'normal', opts = {}) {
     // Elk spel (en elke beurt) een eigen willekeurige reeks kaarten, weer en gebeurtenissen
     newRunSeed(opts.seed);
+    // Online race: ook het verkeer uit een vaste reeks, zodat iedereen dezelfde weg ziet
+    this.traffic.rng = mode === 'race' ? seededRng((opts.seed || 1) ^ 0x9e3779b9) : Math.random;
+    if (mode !== 'race') {
+      this.ghosts = [];
+      this.spectator = false;
+    }
     this.mode = mode;
     this.level = opts.level || 1;
     // Oefenen: level gekozen of overgeslagen; telt niet voor de highscores
@@ -220,7 +250,8 @@ export class Game {
       if (opts.resetWins) this.wins = [0, 0];
     } else {
       this.players = [this.player];
-      this.player.startCol = Math.floor(COLS / 2);
+      // Online race: ieder een eigen startkolom (anders staan 25 poppetjes op één vakje)
+      this.player.startCol = typeof opts.startCol === 'number' ? opts.startCol : Math.floor(COLS / 2);
     }
     this.score = 0;
     this.resetWheel();
@@ -237,8 +268,9 @@ export class Game {
     this.speedLevelsLeft = this.speedLevels; // incl. dit level (voor de melding)
     if (this.speedLevels > 0) this.speedLevels -= 1;
     this.traffic.speedFactor = this.speedBoost;
-    this.traffic.reset(this.level, this.mode === 'duel' ? 'normal' : this.mode, freshGame);
-    this.place = pickPlace(this.params.theme, this.place);
+    this.traffic.reset(this.level, this.mode === 'duel' || this.mode === 'race' ? 'normal' : this.mode, freshGame);
+    // Online race: iedereen dezelfde plaats op het bord (vorige plaats telt dan niet mee)
+    this.place = this.mode === 'race' ? pickPlace(this.params.theme, '', this.traffic.rng) : pickPlace(this.params.theme, this.place);
     // Aantal rijen en de startrij hangen af van het wegtype
     for (const p of [this.player, this.player2]) {
       p.rows = this.layout.rows;
@@ -254,9 +286,52 @@ export class Game {
     this.moves = [];
     this.hitBy = null;
     this.placeItems();
+    if (this.mode === 'race') {
+      // Online race: wachten op het startsein van de server (zie raceGo). Geen mist of nacht:
+      // op het digibord moet je iedereen kunnen zien.
+      if (this.params.weather === 'fog' || this.params.weather === 'night') this.params.weather = 'clear';
+      this.items = [];
+      this.state = 'countdown';
+      this.setMessage(null);
+      return;
+    }
     this.state = 'playing';
     this.setMessage(this.levelMessage(), this.params.boss ? LEVEL_BANNER + 0.9 : LEVEL_BANNER + (this.extrasText() ? 0.5 : 0));
     this.onEvent('levelstart', { level: this.level });
+  }
+
+  // --- Online race ---------------------------------------------------------------
+  // Status 'countdown' (staan klaar) -> 'playing' -> 'racefinished' (jij bent over, wacht op
+  // de rest) of 'raceover' (iemand heeft gewonnen). Geen levens: geraakt = terug naar de start.
+
+  /** Nieuwe ronde: zelfde seed en level als de anderen. spectator = hostscherm (alleen kijken). */
+  newRace({ seed, level, round, spectator = false, startCol }) {
+    this.spectator = spectator;
+    this.raceRound = round;
+    this.newGame('race', { seed, level, startCol });
+  }
+
+  /** Startsein: lopen! */
+  raceGo() {
+    if (this.mode !== 'race' || this.state !== 'countdown') return;
+    this.state = 'playing';
+    this.crossTime = 0;
+    this.moves = [];
+    this.setMessage({ title: 'Lopen!', text: 'Wie het eerst aan de overkant is, wint', toast: true }, 1.4);
+    this.onEvent('levelstart', { level: this.level });
+  }
+
+  /** Iemand heeft gewonnen (of de host stopte de ronde). */
+  raceOver() {
+    if (this.mode !== 'race') return;
+    this.state = 'raceover';
+    this.moves = [];
+    this.hitBy = null;
+  }
+
+  /** Poppetjes tonen? (niet in het menu, en niet op het hostscherm) */
+  get showPlayers() {
+    return this.state !== 'ready' && this.state !== 'gameover' && !this.spectator;
   }
 
   /** Wat er dit level bijzonder is (weer, wegwerkzaamheden, file), voor de melding. */
@@ -355,7 +430,7 @@ export class Game {
   /** Snelkoppeling: direct naar een ander level (telt daarna niet meer voor de highscores). */
   jumpLevel(delta) {
     // Niet in samen spelen, en niet bij extra pauze verdienen (dan zou je kunnen valsspelen)
-    if (this.mode === 'duel' || this.mode === 'pauze' || this.paused || !this.active) return;
+    if (this.mode === 'duel' || this.mode === 'pauze' || this.mode === 'race' || this.paused || !this.active) return;
     const level = Math.min(MAX_LEVEL, Math.max(1, this.level + delta));
     if (level === this.level) return;
     this.level = level;
@@ -364,7 +439,8 @@ export class Game {
   }
 
   togglePause() {
-    if (!this.active) return;
+    // Online race: de anderen lopen door, dus het spel staat nooit stil
+    if (!this.active || this.mode === 'race') return;
     this.paused = !this.paused;
     this.moves = [];
     this.moves2 = [];
@@ -477,6 +553,13 @@ export class Game {
     if (this.player.row === ROW_FINISH) {
       const [x0, x1] = this.player.hitbox();
       this.checkNearMiss(x0, x1); // net ontsnapt in de laatste strook telt ook
+      if (this.mode === 'race') {
+        this.state = 'racefinished';
+        this.moves = [];
+        this.onEvent('finish', { bonus: 0 });
+        this.onRaceFinish({ time: this.crossTime, round: this.raceRound });
+        return;
+      }
       this.levelClear();
       return;
     }
@@ -564,7 +647,7 @@ export class Game {
 
   hit(vehicle) {
     this.nearMisses.clear(); // geraakt: geen rakelings-punten
-    this.lives -= 1;
+    if (this.mode !== 'race') this.lives -= 1; // race: geen levens, alleen terug naar de start
     this.hitBy = vehicle;
     this.state = 'hit';
     this.timer = this.mode === 'noncha' ? NONCHA_REVEAL : HIT_PAUSE;

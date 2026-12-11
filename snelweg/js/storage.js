@@ -5,8 +5,9 @@
 // Elke sleutel bewaart { version, data }; bij een nieuwe opzet komt er een migratie bij in
 // MIGRATIONS, zodat oude data blijft werken.
 
-import { cleanLook, isFaceDataUrl, DEFAULT_LOOK } from './character.js?v=a01bbb9';
-import { ITEMS } from './themes.js?v=a01bbb9';
+import { cleanLook, isFaceDataUrl, DEFAULT_LOOK } from './character.js?v=8467baa';
+import { ITEMS } from './themes.js?v=8467baa';
+import { isBlockedName } from './namefilter.js?v=8467baa';
 
 const PREFIX = 'snelweg-oversteken:';
 const VERSION = 1;
@@ -15,6 +16,12 @@ export const MODES = ['normal', 'noncha'];
 export const HIGHSCORE_LIMIT = 10;
 export const NAME_MAX_LENGTH = 14;
 export const MAX_PROFILES = 8;
+
+/** Naam in de highscores; een naam die niet mag (naamfilter) wordt "Speler". */
+function cleanScoreName(raw) {
+  const name = String(raw == null ? 'Speler' : raw).slice(0, NAME_MAX_LENGTH) || 'Speler';
+  return isBlockedName(name) ? 'Speler' : name;
+}
 const FACE_MAX = 60000; // 128×128 JPEG als data-URL is ±5–12 kB
 const FACE_SMALL_MAX = 12000; // 48×48 voor de highscorelijst
 
@@ -222,7 +229,7 @@ function cleanEntry(e) {
   const score = Math.floor(Number(e.score));
   if (!Number.isFinite(score) || score < 0) return null;
   const entry = {
-    name: String(e.name == null ? 'Speler' : e.name).slice(0, NAME_MAX_LENGTH) || 'Speler',
+    name: cleanScoreName(e.name),
     score,
     level: Math.max(1, Math.floor(Number(e.level)) || 1),
     date: typeof e.date === 'string' ? e.date : '',

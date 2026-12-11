@@ -1,16 +1,19 @@
-import { Game, MAX_LEVEL } from './game.js?v=a01bbb9';
-import { Renderer } from './render.js?v=a01bbb9';
-import { Renderer3D } from './render3d.js?v=a01bbb9';
-import { rowKinds, ITEMS } from './themes.js?v=a01bbb9';
-import { BASES } from './character.js?v=a01bbb9';
-import { Input } from './input.js?v=a01bbb9';
-import { Gamepads } from './gamepad.js?v=a01bbb9';
-import { createAvatar } from './character.js?v=a01bbb9';
-import { Customizer, displayName } from './customizer.js?v=a01bbb9';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=a01bbb9';
-import { AudioEngine } from './audio.js?v=a01bbb9';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=a01bbb9';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=a01bbb9';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=8467baa';
+import { Renderer } from './render.js?v=8467baa';
+import { Renderer3D } from './render3d.js?v=8467baa';
+import { rowKinds, ITEMS } from './themes.js?v=8467baa';
+import { BASES } from './character.js?v=8467baa';
+import { Input } from './input.js?v=8467baa';
+import { Gamepads } from './gamepad.js?v=8467baa';
+import { RaceClient, detectRaceServer } from './race.js?v=8467baa';
+import { drawQr } from './qr.js?v=8467baa';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=8467baa';
+import { createAvatar } from './character.js?v=8467baa';
+import { Customizer, displayName } from './customizer.js?v=8467baa';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=8467baa';
+import { AudioEngine } from './audio.js?v=8467baa';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=8467baa';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=8467baa';
 import {
   loadSettings,
   saveSettings,
@@ -22,7 +25,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=a01bbb9';
+} from './storage.js?v=8467baa';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -67,6 +70,8 @@ const screens = {
   pauze: $('screen-pauze'),
   pauzeresult: $('screen-pauzeresult'),
   wheel: $('screen-wheel'),
+  race: $('screen-race'),
+  racehost: $('screen-racehost'),
 };
 const srStatus = $('sr-status');
 
@@ -81,7 +86,7 @@ const customizer = new Customizer(screens.customize, {
 const faceEditor = new FaceEditor($('face-canvas'), $('face-zoom'));
 const audio = new AudioEngine();
 audio.setVolume(settings.sound, settings.volume);
-const game = new Game({ onGameOver: showGameOver, onEvent: onGameEvent, onDuelOver: showDuelOver, onWheel: showWheel });
+const game = new Game({ onGameOver: showGameOver, onEvent: onGameEvent, onDuelOver: showDuelOver, onWheel: showWheel, onRaceFinish: (r) => onRaceFinish(r) });
 const renderer2d = new Renderer(canvas);
 const canvas3d = $('game3d');
 let renderer3d = null; // pas aangemaakt bij de eerste keer 3D
@@ -177,7 +182,7 @@ function onGameEvent(type, data = {}) {
       const left = game.lives;
       announce(
         `Geraakt door ${(data.vehicle && VEHICLE_NAMES[data.vehicle.type]) || 'een voertuig'}! ` +
-          (left > 0 ? `Nog ${left} ${left === 1 ? 'leven' : 'levens'}.` : 'Geen levens meer.'),
+          (game.mode === 'race' ? 'Terug naar de start.' : left > 0 ? `Nog ${left} ${left === 1 ? 'leven' : 'levens'}.` : 'Geen levens meer.'),
       );
       vibrate([120, 60, 160]);
       break;
@@ -437,7 +442,15 @@ const actions = {
   'face-use': () => closeFaceEditor(faceEditor.export()),
   'face-cancel': () => closeFaceEditor(null),
   resume: resumeGame,
-  quit: () => (game.mode === 'duel' ? goMenu() : game.quit()),
+  quit: () => (game.mode === 'duel' ? goMenu() : game.mode === 'race' ? leaveRace() : game.quit()),
+  race: () => openRaceJoin(),
+  'race-leave': () => leaveRace(),
+  'rh-start': () => race.send({ t: 'start', level: raceUi.level }),
+  'rh-stop': () => race.send({ t: 'stop' }),
+  'rh-reset': () => race.send({ t: 'resetWins' }),
+  'rh-level-down': () => setRaceLevel(raceUi.level - 1),
+  'rh-level-up': () => setRaceLevel(raceUi.level + 1),
+  'rh-close': () => closeRaceHost(),
   duel: openDuel,
   pauze: () => {
     $('pauze-when').textContent = breakIntro();
@@ -786,6 +799,7 @@ function handleMenuKey(e) {
     else if (current === 'pauzeresult' && game.banked.length >= PAUZE_ATTEMPTS) goMenu();
     else if (current === 'face') actions['face-cancel']();
     else if (current === 'wheel' && !wheelSpin.running) leaveWheel(); // overslaan, of verder na het draaien
+    else if (current === 'race') leaveRace();
     else if (current === 'gameover' && active !== goName) goMenu(); // niet per ongeluk tijdens naam typen
     return;
   }
@@ -812,6 +826,463 @@ function handleMenuKey(e) {
     next.focus();
   }
 }
+
+// --- Online race -------------------------------------------------------------------------
+// Alleen als het spel door de race-server op de laptop wordt geleverd (server/race-server.mjs).
+// Leerlingen doen mee via ?race (QR-code), het digibord is het hostscherm via ?host=CODE.
+// Iedereen speelt dezelfde kaart met hetzelfde verkeer; de anderen lopen als "geesten" mee.
+
+const GHOST_COLORS = ['#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#dc2626', '#0891b2', '#65a30d', '#c026d3', '#ea580c'];
+const raceUi = {
+  info: null, // antwoord van /race-info
+  role: null, // 'player' | 'host'
+  name: '',
+  myId: 0,
+  lobby: null,
+  level: 3,
+  ghosts: new Map(), // id -> { id, name, look, color, x, y, tx, ty, hit, start }
+  lastPos: '',
+  countdownTimers: [],
+  resultTimer: 0,
+  hostKey: '',
+};
+
+const race = new RaceClient({ onMessage: onRaceMessage, onStatus: onRaceStatus });
+
+function ghostColor(id) {
+  return GHOST_COLORS[(id - 1) % GHOST_COLORS.length];
+}
+
+function openRaceJoin() {
+  raceUi.role = 'player';
+  $('race-join').hidden = false;
+  $('race-wait').hidden = true;
+  $('race-icon').textContent = '🏁';
+  $('race-title').textContent = 'Online race';
+  $('race-conn').textContent = '';
+  $('race-leave').textContent = 'Terug';
+  const input = $('race-name');
+  if (!input.value) input.value = raceUi.name || displayName(profile);
+  show('race', { focus: false });
+  input.focus({ preventScroll: true });
+}
+
+$('race-join').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('race-name').value.trim().slice(0, 14);
+  if (!name || isBlockedName(name)) {
+    $('race-conn').textContent = name ? BLOCKED_NAME_TEXT : 'Vul eerst je naam in.';
+    $('race-name').focus();
+    return;
+  }
+  audio.unlock();
+  raceUi.name = name;
+  raceUi.role = 'player';
+  $('race-join').hidden = true;
+  $('race-wait').hidden = false;
+  $('race-leave').textContent = 'Stoppen';
+  $('race-status').textContent = 'Verbinden…';
+  $('race-sub').textContent = '';
+  $('race-players').textContent = '';
+  race.connect(() => ({ t: 'join', client: race.id, name: raceUi.name, look: profile.look }));
+  $('race-leave').focus();
+});
+
+function leaveRace() {
+  if (raceUi.role === 'player') race.send({ t: 'leave' });
+  race.close();
+  resetRaceState();
+  goMenu();
+}
+
+function resetRaceState() {
+  raceUi.role = null;
+  raceUi.myId = 0;
+  raceUi.lobby = null;
+  raceUi.ghosts.clear();
+  game.ghosts = [];
+  game.spectator = false;
+  clearCountdown();
+  clearTimeout(raceUi.resultTimer);
+  screens.racehost.classList.remove('is-racing');
+}
+
+function openRaceHost(key) {
+  raceUi.role = 'host';
+  raceUi.hostKey = key;
+  $('rh-conn').textContent = 'Verbinden met de server…';
+  show('racehost');
+  race.connect(() => ({ t: 'host', key: raceUi.hostKey }));
+}
+
+function closeRaceHost() {
+  race.close();
+  resetRaceState();
+  goMenu();
+}
+
+function setRaceLevel(level) {
+  raceUi.level = Math.max(1, Math.min(30, level));
+  $('rh-level').textContent = raceUi.level;
+  race.send({ t: 'level', level: raceUi.level });
+}
+
+/** Adres voor de leerlingen: het adres waarmee dit scherm de server bereikt, anders het wifi-adres. */
+function raceJoinUrl(msg) {
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  if (!local) return `${location.protocol}//${location.host}/?race`;
+  const list = (msg && msg.addresses) || (raceUi.info && raceUi.info.addresses) || [];
+  const port = (msg && msg.port) || location.port;
+  return list.length ? `http://${list[0].address}:${port}/?race` : `${location.protocol}//${location.host}/?race`;
+}
+
+function onRaceStatus(s) {
+  if (raceUi.role === 'host') {
+    $('rh-conn').textContent = s === 'open' ? '' : s === 'closed' ? 'Verbinding met de server kwijt, opnieuw proberen…' : 'Verbinden met de server…';
+  } else if (raceUi.role === 'player') {
+    $('race-conn').textContent = s === 'open' ? '' : s === 'closed' ? 'Verbinding kwijt, opnieuw proberen… (zelfde wifi?)' : '';
+  }
+}
+
+function onRaceMessage(m) {
+  switch (m.t) {
+    case 'hosted': {
+      const url = raceJoinUrl(m);
+      $('rh-url').textContent = url.replace(/^https?:\/\//, '');
+      drawQr($('rh-qr'), url);
+      $('rh-conn').textContent = '';
+      break;
+    }
+    case 'welcome':
+      raceUi.myId = m.id;
+      break;
+    case 'lobby':
+      raceUi.lobby = m;
+      if (raceUi.role === 'host') {
+        raceUi.level = m.level;
+        renderRaceHost();
+      } else renderRaceWait();
+      syncGhostList();
+      break;
+    case 'countdown':
+      startRaceRound(m);
+      break;
+    case 'go':
+      if (game.mode === 'race' && game.raceRound === m.round) {
+        game.raceGo();
+        showCountdown('Lopen!', 'go');
+        setTimeout(clearCountdown, 700);
+      }
+      break;
+    case 'pos':
+      for (const [id, col, row, start, hit] of m.list) {
+        if (id === raceUi.myId) continue;
+        const g = raceUi.ghosts.get(id);
+        if (!g) continue;
+        if (row < 0) continue;
+        // Terug naar de start (geraakt) of eerste positie: direct verspringen, anders soepel lopen
+        if (g.tx < 0 || Math.abs(row - g.ty) > 2) {
+          g.x = col;
+          g.y = row;
+        }
+        g.tx = col;
+        g.ty = row;
+        g.start = start;
+        g.hit = !!hit;
+        g.seen = true;
+      }
+      syncGhostList();
+      if (raceUi.role === 'host') renderRaceLive();
+      break;
+    case 'winner':
+      onRaceWinner(m);
+      break;
+    case 'stopped':
+      game.raceOver();
+      clearCountdown();
+      if (raceUi.role === 'host') {
+        screens.racehost.classList.remove('is-racing');
+        renderRaceHost();
+      } else if (current === 'game' || current === 'pause') show('race', { focus: false });
+      break;
+    case 'kicked':
+      race.close();
+      resetRaceState();
+      raceUi.role = 'player';
+      openRaceJoin();
+      $('race-conn').textContent = 'Je bent uit de race gehaald.';
+      break;
+    case 'error':
+      if (raceUi.role === 'host') $('rh-conn').textContent = m.code === 'hostkey' ? 'Verkeerde hostcode. Gebruik de hostlink uit het servervenster op de laptop.' : m.text;
+      else if (m.code === 'name') {
+        // Naam geweigerd door de server: terug naar het naamveld
+        race.close();
+        openRaceJoin();
+        $('race-name').value = '';
+        $('race-conn').textContent = m.text || BLOCKED_NAME_TEXT;
+        return;
+      } else $('race-conn').textContent = m.text || 'Er ging iets mis';
+      if (m.code === 'hostkey' || m.code === 'replaced' || m.code === 'full') race.close();
+      break;
+    default:
+      break;
+  }
+}
+
+/** Geesten: alle spelers in deze ronde behalve jijzelf. */
+function syncGhostList() {
+  const lobby = raceUi.lobby;
+  if (!lobby) return;
+  const inRound = new Set();
+  for (const p of lobby.players) {
+    if (!p.inRound || p.id === raceUi.myId) continue;
+    inRound.add(p.id);
+    let g = raceUi.ghosts.get(p.id);
+    if (!g) {
+      g = { id: p.id, x: raceStartCol(p.id), y: game.layout.start, tx: -1, ty: -1, hit: false, start: game.layout.start, seen: false };
+      raceUi.ghosts.set(p.id, g);
+    }
+    g.name = p.name;
+    g.look = p.look;
+    g.color = ghostColor(p.id);
+  }
+  for (const id of [...raceUi.ghosts.keys()]) if (!inRound.has(id)) raceUi.ghosts.delete(id);
+  // Pas tonen als we weten waar ze staan (bij de start allemaal op de startkolom)
+  game.ghosts = [...raceUi.ghosts.values()].filter((g) => g.seen || game.state === 'countdown' || game.state === 'playing');
+}
+
+function startRaceRound(m) {
+  clearTimeout(raceUi.resultTimer);
+  const host = raceUi.role === 'host';
+  if (!host) {
+    const me = raceUi.lobby && raceUi.lobby.players.find((p) => p.id === raceUi.myId);
+    if (!raceUi.myId || (me && !me.inRound && !m.resume)) return; // te laat: volgende ronde
+    game.player.look = { ...profile.look };
+    game.player.face = profile.face || null;
+  }
+  raceUi.ghosts.clear();
+  game.newRace({ seed: m.seed, level: m.level, round: m.round, spectator: host, startCol: host ? undefined : raceStartCol(raceUi.myId) });
+  syncGhostList();
+  for (const g of raceUi.ghosts.values()) {
+    g.x = g.tx = raceStartCol(g.id);
+    g.y = g.ty = game.layout.start;
+    g.seen = true;
+  }
+  syncGhostList();
+  raceUi.lastPos = '';
+  if (host) {
+    screens.racehost.classList.add('is-racing');
+    $('rh-live').hidden = false;
+    $('rh-live-title').textContent = `Ronde ${m.round} · level ${m.level}`;
+    renderRaceLive();
+  } else {
+    show('game');
+  }
+  if (m.ms > 0) {
+    clearCountdown();
+    const steps = Math.max(1, Math.round(m.ms / 1000));
+    for (let i = 0; i < steps; i++) {
+      raceUi.countdownTimers.push(
+        setTimeout(() => {
+          showCountdown(String(steps - i));
+          audio.play('tick');
+        }, i * 1000),
+      );
+    }
+    announce(`De race begint! Level ${m.level}.`);
+  }
+}
+
+function showCountdown(text, cls) {
+  const el = $('race-countdown');
+  el.textContent = text;
+  el.className = `race-countdown${cls ? ` ${cls}` : ''}`;
+  el.hidden = false;
+  restartAnimation(el, 'pop');
+}
+
+function clearCountdown() {
+  for (const t of raceUi.countdownTimers) clearTimeout(t);
+  raceUi.countdownTimers = [];
+  $('race-countdown').hidden = true;
+}
+
+/** Jij bent aan de overkant: melden bij de server (die bepaalt wie de eerste was). */
+function onRaceFinish({ time, round }) {
+  race.send({ t: 'finish', round, time: Math.round(time * 10) / 10 });
+  game.setMessage({ title: 'Overgestoken!', text: 'Was jij de eerste?', toast: true }, 3);
+}
+
+function onRaceWinner(m) {
+  const mine = m.id === raceUi.myId && raceUi.role === 'player';
+  game.raceOver();
+  clearCountdown();
+  const ghost = raceUi.ghosts.get(m.id);
+  if (ghost) renderer.confetti(ghost.tx + 0.5, Math.max(0, ghost.ty) + 0.4);
+  else if (mine) renderer.confetti(game.player.col + 0.5, game.player.row + 0.4);
+  audio.play('finish');
+  if (mine) vibrate([80, 60, 80, 60, 200]);
+  game.setMessage({ title: mine ? 'Jij wint! 🏆' : `${m.name} wint!`, text: `in ${String(m.time).replace('.', ',')} s`, toast: true }, 2.5);
+  announce(mine ? 'Jij wint de race!' : `${m.name} wint de race.`);
+  clearTimeout(raceUi.resultTimer);
+  raceUi.resultTimer = setTimeout(() => {
+    if (raceUi.role === 'host') {
+      screens.racehost.classList.remove('is-racing');
+      $('rh-live').hidden = true;
+      renderRaceHost();
+      focusFirst(screens.racehost);
+    } else if (raceUi.role === 'player' && (current === 'game' || current === 'pause')) {
+      show('race', { focus: false });
+      $('race-leave').focus({ preventScroll: true });
+    }
+  }, 2600);
+}
+
+function standings(players) {
+  return players.slice().sort((a, b) => b.wins - a.wins || a.name.localeCompare(b.name));
+}
+
+function renderRaceWait() {
+  const lobby = raceUi.lobby;
+  if (!lobby || raceUi.role !== 'player') return;
+  const me = lobby.players.find((p) => p.id === raceUi.myId);
+  const status = $('race-status');
+  const sub = $('race-sub');
+  const icon = $('race-icon');
+  if (lobby.phase === 'done' && lobby.winner) {
+    const mine = lobby.winner.id === raceUi.myId;
+    icon.textContent = mine ? '🏆' : '🏁';
+    status.textContent = mine ? 'Jij wint!' : `${lobby.winner.name} wint!`;
+    sub.textContent = `In ${String(lobby.winner.time).replace('.', ',')} seconden · wachten op de volgende ronde…`;
+  } else if ((lobby.phase === 'race' || lobby.phase === 'countdown') && me && !me.inRound) {
+    icon.textContent = '⏳';
+    status.textContent = 'Er loopt al een ronde';
+    sub.textContent = 'Je doet de volgende ronde mee.';
+  } else {
+    icon.textContent = '🏁';
+    status.textContent = me ? `Je doet mee als ${me.name}` : 'Verbinden…';
+    sub.textContent = 'Wachten tot de race begint…';
+  }
+  renderStandings($('race-players'), lobby.players, raceUi.myId);
+}
+
+function renderStandings(ol, players, myId) {
+  ol.textContent = '';
+  for (const p of standings(players)) {
+    const li = document.createElement('li');
+    if (p.id === myId) li.className = 'me';
+    if (!p.online) li.classList.add('offline');
+    const dot = document.createElement('span');
+    dot.className = 'rp-dot';
+    dot.style.background = ghostColor(p.id);
+    const name = document.createElement('span');
+    name.className = 'rp-name';
+    name.textContent = p.name;
+    const wins = document.createElement('span');
+    wins.className = 'rp-wins';
+    wins.textContent = p.wins ? `${p.wins} 🏆` : '';
+    li.append(dot, name, wins);
+    ol.appendChild(li);
+  }
+}
+
+function renderRaceHost() {
+  const lobby = raceUi.lobby;
+  if (!lobby) return;
+  $('rh-level').textContent = lobby.level;
+  const online = lobby.players.filter((p) => p.online).length;
+  $('rh-count').textContent = online;
+  const racing = lobby.phase === 'countdown' || lobby.phase === 'race';
+  $('rh-start').disabled = racing || online === 0;
+  $('rh-start').textContent = lobby.round > 0 ? 'Volgende ronde' : 'Start race';
+  $('rh-winner').textContent = lobby.winner ? `🏆 Ronde ${lobby.round}: ${lobby.winner.name} wint! (${String(lobby.winner.time).replace('.', ',')} s)` : online ? '' : 'Wachten op spelers…';
+  const ol = $('rh-players');
+  renderStandings(ol, lobby.players, -1);
+  // Kick-knopje per speler
+  const sorted = standings(lobby.players);
+  [...ol.children].forEach((li, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rp-kick';
+    btn.textContent = '×';
+    btn.title = `${sorted[i].name} verwijderen`;
+    btn.setAttribute('aria-label', `${sorted[i].name} verwijderen`);
+    btn.addEventListener('click', () => race.send({ t: 'kick', id: sorted[i].id }));
+    li.appendChild(btn);
+  });
+  if (!racing) {
+    screens.racehost.classList.remove('is-racing');
+    $('rh-live').hidden = true;
+  }
+}
+
+/** Hostscherm tijdens een ronde: wie is het verst? */
+function renderRaceLive() {
+  const lobby = raceUi.lobby;
+  if (!lobby || raceUi.role !== 'host') return;
+  const rows = lobby.players
+    .filter((p) => p.inRound)
+    .map((p) => {
+      const g = raceUi.ghosts.get(p.id);
+      const start = g && g.start ? g.start : game.layout.start;
+      const row = g && g.ty >= 0 ? g.ty : start;
+      return { p, k: start > 0 ? Math.max(0, Math.min(1, (start - row) / start)) : 0, hit: g && g.hit };
+    })
+    .sort((a, b) => b.k - a.k);
+  const ol = $('rh-live-list');
+  ol.textContent = '';
+  for (const r of rows.slice(0, 12)) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'rl-name';
+    name.textContent = r.p.name + (r.hit ? ' 💥' : '');
+    const bar = document.createElement('span');
+    bar.className = 'rl-bar';
+    const fill = document.createElement('span');
+    fill.style.width = `${Math.round(r.k * 100)}%`;
+    fill.style.background = ghostColor(r.p.id);
+    bar.appendChild(fill);
+    li.append(name, bar);
+    ol.appendChild(li);
+  }
+  if (rows.length > 12) {
+    const li = document.createElement('li');
+    li.className = 'rl-more';
+    li.textContent = `+ ${rows.length - 12} anderen`;
+    ol.appendChild(li);
+  }
+}
+
+/** Elke frame: geesten soepel laten lopen en je eigen positie doorgeven. */
+function updateRace(dt) {
+  if (game.mode !== 'race') return;
+  const k = Math.min(1, dt * 14);
+  for (const g of raceUi.ghosts.values()) {
+    if (g.tx < 0) continue;
+    g.x += (g.tx - g.x) * k;
+    g.y += (g.ty - g.y) * k;
+  }
+  if (raceUi.role !== 'player' || !race.open) return;
+  const s = game.state;
+  if (s !== 'playing' && s !== 'hit' && s !== 'racefinished') return;
+  const p = game.player;
+  const hit = s === 'hit' ? 1 : 0;
+  const key = `${p.col},${p.row},${hit}`;
+  if (key === raceUi.lastPos) return;
+  raceUi.lastPos = key;
+  race.send({ t: 'pos', col: p.col, row: p.row, start: game.layout.start, hit });
+}
+
+// Komt het spel van de race-server? Dan "Online race" in plaats van noncha.
+detectRaceServer().then((info) => {
+  if (!info) return;
+  raceUi.info = info;
+  $('menu-race').hidden = false;
+  $('menu-noncha').hidden = true;
+  const q = new URLSearchParams(location.search);
+  if (q.has('host')) openRaceHost(q.get('host') || '');
+  else if (q.has('race') && current === 'menu') openRaceJoin();
+});
 
 // --- Rad van fortuin ---------------------------------------------------------------------
 // Elke 2500 punten, tussen twee levels: draaien (bonus of straf) of overslaan. Het spel kiest het
@@ -1182,6 +1653,11 @@ goForm.addEventListener('submit', (e) => {
   e.preventDefault();
   if (!lastResult) return;
   const name = goName.value.trim().slice(0, NAME_MAX_LENGTH) || 'Speler';
+  if (isBlockedName(name)) {
+    setStatus(goStatus, BLOCKED_NAME_TEXT, 'error');
+    goName.focus();
+    return;
+  }
   try {
     const rank = addHighscore(lastResult.mode, {
       name,
@@ -1505,6 +1981,7 @@ function frame(now) {
   last = now;
   gamepads.poll(now, current !== 'game');
   game.update(dt);
+  updateRace(dt);
   renderer.draw(game, dt);
   checkRenderer3d();
   updateAudio();

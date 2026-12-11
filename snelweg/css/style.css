@@ -1600,3 +1600,295 @@ html.smartboard .settings input[type='checkbox'] {
   color: #ff4d5e;
   color: var(--danger);
 }
+/* --- Online race ------------------------------------------------------------- */
+
+.race-sub {
+  margin-top: -0.4rem;
+}
+
+.race-players,
+.rh-players {
+  max-height: 16rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  text-align: left;
+}
+
+.race-players li,
+.rh-players li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 8px;
+}
+
+.race-players li:nth-child(odd),
+.rh-players li:nth-child(odd) {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.race-players li.me {
+  background: rgba(255, 212, 0, 0.16);
+  font-weight: 800;
+}
+
+.race-players li.offline,
+.rh-players li.offline {
+  opacity: 0.45;
+}
+
+.rp-dot {
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+}
+
+.rp-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-wins {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-kick {
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rp-kick:hover,
+.rp-kick:focus {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fff;
+}
+
+.rh-panel {
+  max-width: 56rem;
+}
+
+.rh-grid {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.rh-join {
+  -webkit-flex: 0 0 auto;
+  flex: 0 0 auto;
+  margin: 0 auto;
+  text-align: center;
+}
+
+#rh-qr {
+  display: block;
+  width: 264px;
+  height: 264px;
+  margin: 0 auto;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.rh-url {
+  margin: 0.6rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--accent);
+  word-break: break-all;
+}
+
+.rh-join .note {
+  max-width: 264px;
+  margin: 0.4rem auto 0;
+}
+
+.rh-side {
+  -webkit-flex: 1 1 18rem;
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.rh-h {
+  margin: 0.25rem 0 0;
+  font-size: 1.05rem;
+}
+
+.rh-count {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #111;
+  text-align: center;
+}
+
+.rh-winner {
+  min-height: 1.4em;
+  margin: 0 0 0.4rem;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.rh-level {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.9rem 0 0.2rem;
+  font-weight: 700;
+}
+
+.rh-level strong {
+  min-width: 2ch;
+  font-size: 1.3rem;
+  text-align: center;
+}
+
+/* Tijdens een ronde: het spel (met iedereen) zichtbaar, alleen een stand in de hoek */
+.screen.racehost.is-racing {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.screen.racehost.is-racing .rh-panel {
+  display: none;
+}
+
+.rh-live {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 17rem;
+  max-width: 45%;
+  padding: 0.7rem 0.8rem;
+  border-radius: 14px;
+  background: rgba(10, 12, 16, 0.82);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+}
+
+.rh-live-title {
+  margin: 0 0 0.4rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.rh-live-list {
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.rh-live-list li {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.2rem 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.rl-name {
+  width: 6.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rl-bar {
+  -webkit-flex: 1;
+  flex: 1;
+  height: 0.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.rl-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  -webkit-transition: width 0.15s;
+  transition: width 0.15s;
+}
+
+.rl-more {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.rh-live .btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.race-countdown {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 20;
+  -webkit-transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font-size: 9rem;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 6px 0 rgba(0, 0, 0, 0.45), 0 0 30px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.race-countdown.go {
+  color: var(--accent);
+  font-size: 6rem;
+}
+
+.race-countdown.pop {
+  -webkit-animation: race-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+  animation: race-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@-webkit-keyframes race-pop {
+  from {
+    opacity: 0;
+    -webkit-transform: translate(-50%, -50%) scale(0.4);
+  }
+}
+
+@keyframes race-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+}

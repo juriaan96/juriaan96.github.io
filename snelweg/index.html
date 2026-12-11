@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f1216" />
     <title>Snelweg Oversteken</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/style.css?v=a01bbb9" />
+    <link rel="stylesheet" href="css/style.css?v=8467baa" />
     <script>
       // Startcontrole (bewust geen module en oude syntax): als het spel niet opstart, bijvoorbeeld
       // in een verouderde browser op een digibord, tonen we een duidelijke melding met de
@@ -38,7 +38,7 @@
         setTimeout(report, 8000);
       })();
     </script>
-    <script type="module" src="js/main.js?v=a01bbb9"></script>
+    <script type="module" src="js/main.js?v=8467baa"></script>
   </head>
   <body>
     <div id="app">
@@ -71,6 +71,8 @@
       <main id="stage">
         <canvas id="game" aria-label="Speelveld"></canvas>
         <canvas id="game3d" aria-label="Speelveld (3D)" hidden></canvas>
+        <!-- Online race: 3, 2, 1, LOPEN! -->
+        <div id="race-countdown" class="race-countdown" aria-hidden="true" hidden></div>
         <div id="toast" aria-hidden="true" hidden>
           <p class="toast-title"></p>
           <p class="toast-text"></p>
@@ -97,7 +99,7 @@
       </div>
 
       <!-- Versie en pushtijd (bij het live zetten ingevuld door het deploy-script) -->
-      <div id="version" class="version" aria-hidden="true">versie a01bbb9 · 11-12-2026 10:33</div>
+      <div id="version" class="version" aria-hidden="true">versie 8467baa · 11-12-2026 11:14</div>
 
       <!-- Meldingen voor schermlezers (onzichtbaar) -->
       <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -151,7 +153,9 @@
           <p id="menu-who" class="who"></p>
           <nav class="menu" aria-label="Hoofdmenu">
             <button type="button" class="btn primary" data-action="play" data-autofocus>Spelen</button>
-            <button type="button" class="btn" data-action="noncha">Noncha mode</button>
+            <!-- Online race: alleen als het spel van de race-server op de laptop komt (dan in plaats van noncha) -->
+            <button type="button" class="btn" data-action="race" id="menu-race" hidden>Online race 🏁</button>
+            <button type="button" class="btn" data-action="noncha" id="menu-noncha">Noncha mode</button>
             <button type="button" class="btn" data-action="duel">Samen spelen</button>
             <button type="button" class="btn" data-action="pauze">Extra pauze verdienen</button>
             <button type="button" class="btn" data-action="customize">Poppetje maken</button>
@@ -354,6 +358,67 @@
           </nav>
           <p class="hint">Groen = bonus, rood = straf. Sneller of langzamer verkeer duurt 3 levels.</p>
         </div>
+      </section>
+
+      <!-- Online race: meedoen (leerling) -->
+      <section id="screen-race" class="screen" aria-labelledby="race-title" hidden>
+        <div class="panel">
+          <p class="trophy" id="race-icon" aria-hidden="true">🏁</p>
+          <h2 id="race-title">Online race</h2>
+          <form id="race-join" class="name-form">
+            <label for="race-name">Je naam</label>
+            <div class="row">
+              <input id="race-name" class="text-input" type="text" maxlength="14" autocomplete="nickname" enterkeyhint="go" spellcheck="false" />
+              <button type="submit" class="btn primary" data-autofocus>Meedoen</button>
+            </div>
+          </form>
+          <div id="race-wait" hidden>
+            <p id="race-status" class="big"></p>
+            <p id="race-sub" class="note race-sub"></p>
+            <ol id="race-players" class="race-players" aria-label="Stand"></ol>
+          </div>
+          <p id="race-conn" class="status" role="status" aria-live="polite"></p>
+          <nav class="menu">
+            <button type="button" class="btn" data-action="race-leave" id="race-leave">Terug</button>
+          </nav>
+        </div>
+      </section>
+
+      <!-- Online race: hostscherm (digibord, alleen kijken) -->
+      <section id="screen-racehost" class="screen racehost" aria-labelledby="rh-title" hidden>
+        <div class="panel wide rh-panel">
+          <h2 id="rh-title">Online race</h2>
+          <div class="rh-grid">
+            <div class="rh-join">
+              <canvas id="rh-qr" width="264" height="264" aria-hidden="true"></canvas>
+              <p class="rh-url" id="rh-url"></p>
+              <p class="note">Zet je telefoon of laptop op <strong>hetzelfde wifi</strong>, scan de code of typ het adres.</p>
+            </div>
+            <div class="rh-side">
+              <p id="rh-winner" class="rh-winner" role="status" aria-live="polite"></p>
+              <h3 class="rh-h">Spelers <span id="rh-count" class="rh-count">0</span></h3>
+              <ol id="rh-players" class="rh-players"></ol>
+              <div class="rh-level" role="group" aria-label="Moeilijkheid">
+                <span>Level</span>
+                <button type="button" class="icon-btn" data-action="rh-level-down" aria-label="Makkelijker">−</button>
+                <strong id="rh-level">3</strong>
+                <button type="button" class="icon-btn" data-action="rh-level-up" aria-label="Moeilijker">+</button>
+              </div>
+              <nav class="menu">
+                <button type="button" class="btn primary" data-action="rh-start" id="rh-start" data-autofocus>Start race</button>
+                <button type="button" class="btn" data-action="rh-reset">Stand op 0</button>
+                <button type="button" class="btn" data-action="rh-close">Stoppen</button>
+              </nav>
+            </div>
+          </div>
+          <p id="rh-conn" class="status" role="status" aria-live="polite"></p>
+        </div>
+        <!-- Tijdens een ronde: kleine stand in de hoek, het spel met alle spelers erachter -->
+        <aside class="rh-live" id="rh-live" hidden>
+          <p class="rh-live-title" id="rh-live-title">Ronde 1</p>
+          <ol id="rh-live-list" class="rh-live-list"></ol>
+          <button type="button" class="btn" data-action="rh-stop">Stop ronde</button>
+        </aside>
       </section>
 
       <!-- Pauze -->

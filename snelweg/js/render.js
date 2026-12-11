@@ -1,8 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=a01bbb9';
-import { drawCharacter } from './character.js?v=a01bbb9';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=a01bbb9';
-import { laneShift } from './traffic.js?v=a01bbb9';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=a01bbb9';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=8467baa';
+import { drawCharacter } from './character.js?v=8467baa';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=8467baa';
+import { laneShift } from './traffic.js?v=8467baa';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=8467baa';
 
 const C = {
   grass: '#5a9443',
@@ -675,13 +675,14 @@ export class Renderer {
     this.drawSigns(game);
     this.drawWorks(game);
     if (game.params.weather === 'rain') this.drawRainGround(game, game.paused ? 0 : dt);
-    if (game.state !== 'ready' && game.state !== 'gameover') this.drawItems(game);
+    if (game.showPlayers) this.drawItems(game);
     for (const lane of game.traffic.lanes) {
       for (const v of lane.vehicles) this.drawVehicle(v, lane);
     }
     this.drawWrecks(game);
     if (game.mode === 'noncha' && game.state === 'hit' && game.hitBy) this.drawReveal(game);
-    if (game.state !== 'ready' && game.state !== 'gameover') this.drawPlayers(game);
+    this.drawGhosts(game);
+    if (game.showPlayers) this.drawPlayers(game);
     this.drawParticles(game.paused ? 0 : dt);
     this.drawTapMarker(dt);
     this.drawWeather(game, game.paused ? 0 : dt);
@@ -1159,7 +1160,7 @@ export class Renderer {
       f.arc(x * s, y * s, r1 * s, 0, Math.PI * 2);
       f.fill();
     };
-    if (game.state !== 'ready' && game.state !== 'gameover') {
+    if (game.showPlayers) {
       for (const p of game.players) hole(p.col + 0.5, p.row + 0.5, w === 'fog' ? 1.6 : 0.9, w === 'fog' ? 4.0 : 2.4);
     }
     if (w === 'night') {
@@ -1524,6 +1525,44 @@ export class Renderer {
 
   drawPlayers(game) {
     game.players.forEach((p, i) => this.drawPlayer(game, p, game.mode === 'duel' ? i : -1));
+  }
+
+  /**
+   * Online race: de andere spelers. Voor een speler doorzichtig (je eigen poppetje valt op),
+   * op het hostscherm (spectator) gewoon zichtbaar. Met naamkaartje boven het hoofd.
+   */
+  drawGhosts(game) {
+    const list = game.ghosts;
+    if (!list || !list.length || game.state === 'ready') return;
+    const ctx = this.ctx;
+    const alpha = game.spectator ? 1 : 0.42;
+    for (const g of list) {
+      ctx.save();
+      ctx.globalAlpha = g.hit ? alpha * 0.6 : alpha;
+      ctx.translate(g.x + 0.5, g.y + 0.5);
+      drawCharacter(ctx, g.look, { hit: !!g.hit, flat: g.hit ? 1 : 0, shadow: game.spectator });
+      ctx.restore();
+    }
+    // Namen in pixels tekenen (scherp, en geen piepkleine lettergroottes)
+    const s = this.scale;
+    const [sx, sy] = this.shake || [0, 0];
+    const px = Math.max(10, s * 0.24);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.font = `700 ${px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const g of list) {
+      const x = (g.x + 0.5) * s + sx;
+      const y = (g.y + 0.5) * s + sy - s * 0.62;
+      const w = ctx.measureText(g.name).width + px * 0.9;
+      ctx.globalAlpha = game.spectator ? 0.92 : 0.7;
+      fillRound(ctx, x - w / 2, y - px * 0.75, w, px * 1.5, px * 0.5, g.color || 'rgba(20, 24, 30, 0.85)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(g.name, x, y + 1);
+    }
+    ctx.restore();
   }
 
   /** @param {number} badge -1 = geen; 0/1 = bolletje "1"/"2" boven het hoofd (samen spelen) */

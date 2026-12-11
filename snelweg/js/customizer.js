@@ -17,8 +17,8 @@ import {
   paintAvatar,
   paintFull,
   isBaseUnlocked,
-} from './character.js?v=a01bbb9';
-import { ITEMS } from './themes.js?v=a01bbb9';
+} from './character.js?v=8467baa';
+import { ITEMS } from './themes.js?v=8467baa';
 import {
   loadProfiles,
   saveProfile,
@@ -28,7 +28,8 @@ import {
   loadCollection,
   MAX_PROFILES,
   NAME_MAX_LENGTH,
-} from './storage.js?v=a01bbb9';
+} from './storage.js?v=8467baa';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=8467baa';
 
 const DELETE_CONFIRM_MS = 4000;
 
@@ -55,7 +56,11 @@ function radio(label, value) {
 
 const focusEl = (el) => el && el.focus();
 
-export const displayName = (profile) => (profile && profile.name && profile.name.trim()) || 'Speler';
+// Een naam die niet mag (naamfilter) wordt nergens getoond
+export const displayName = (profile) => {
+  const name = (profile && profile.name && profile.name.trim()) || '';
+  return name && !isBlockedName(name) ? name : 'Speler';
+};
 
 export class Customizer {
   /**
@@ -125,8 +130,12 @@ export class Customizer {
     this.newBtn.addEventListener('click', () => this.addProfile());
     this.deleteBtn.addEventListener('click', () => this.onDeleteClick());
     this.nameInput.addEventListener('input', () => {
-      this.profile.name = this.nameInput.value.slice(0, NAME_MAX_LENGTH);
+      const name = this.nameInput.value.slice(0, NAME_MAX_LENGTH);
+      // Naamfilter: een naam die niet mag, wordt niet bewaard (je speelt dan als "Speler")
+      const blocked = isBlockedName(name);
+      this.profile.name = blocked ? '' : name;
       this.save();
+      if (blocked) this.setStatus(BLOCKED_NAME_TEXT, 'error');
       this.renderProfiles();
     });
 

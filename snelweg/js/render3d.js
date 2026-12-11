@@ -16,12 +16,12 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=a01bbb9';
-import { drawCharacter } from './character.js?v=a01bbb9';
-import { PLAYER_COLORS, shade } from './render.js?v=a01bbb9';
-import { THEMES, rowKinds } from './themes.js?v=a01bbb9';
-import { laneShift } from './traffic.js?v=a01bbb9';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=a01bbb9';
+import { COLS, ROWS } from './config.js?v=8467baa';
+import { drawCharacter } from './character.js?v=8467baa';
+import { PLAYER_COLORS, shade } from './render.js?v=8467baa';
+import { THEMES, rowKinds } from './themes.js?v=8467baa';
+import { laneShift } from './traffic.js?v=8467baa';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=8467baa';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
@@ -1091,7 +1091,7 @@ export class Renderer3D {
         this.quads.add([front + lane.dir * 1.0, 0.02, lane.row + 0.5], R, U, 2.3, 0.95);
       }
     }
-    if (game.state !== 'ready' && game.state !== 'gameover') {
+    if (game.showPlayers) {
       for (const p of game.players) this.quads.add([p.col + 0.5, 0.025, p.row + 0.5], R, U, 1.9, 1.9);
     }
     this.drawQuads(prog, this.beam, [1, 1, 1, 0.75]);
@@ -1394,12 +1394,12 @@ export class Renderer3D {
     // Een beetje meekijken met de speler (of het midden tussen twee spelers)
     let fx = COLS / 2;
     let fz = this.rows / 2;
-    if (game.state !== 'ready' && game.state !== 'gameover') {
+    if (game.showPlayers) {
       const ps = game.players;
       fx = ps.reduce((s, p) => s + p.col + 0.5, 0) / ps.length;
       fz = ps.reduce((s, p) => s + p.row + 0.5, 0) / ps.length;
-    } else if (!this.reducedMotion) {
-      fx += Math.sin(this.time * 0.25) * 2; // menu: rustig heen en weer
+    } else if (!this.reducedMotion && !game.spectator) {
+      fx += Math.sin(this.time * 0.25) * 2; // menu: rustig heen en weer (hostscherm: stil)
     }
     const aspect = this.cssW / this.cssH;
     this.pitch = lerp(PITCH_TALL, PITCH_WIDE, clamp01((aspect - 0.6) / 0.6));
@@ -1546,7 +1546,7 @@ export class Renderer3D {
         this.quads.add([v.x + v.length / 2 + 0.08, 0.015, lane.row + 0.56], Rg, Ug, v.length + 0.3, w);
       }
     }
-    const showPlayers = game.state !== 'ready' && game.state !== 'gameover';
+    const showPlayers = game.showPlayers;
     if (showPlayers) {
       for (const p of game.players) {
         const t = easeOut(p.moveT);
@@ -1626,9 +1626,15 @@ export class Renderer3D {
     // Spulletjes om te verzamelen
     this.drawItems3d(game, tex);
 
+    // Andere spelers (online race): doorzichtig, dus zonder diepte te schrijven, van ver naar dichtbij
+    const overlays = [];
+    if (game.ghosts.length) {
+      game.ghosts.sort((a, b) => a.y - b.y);
+      this.drawGhosts3d(game, overlays);
+    }
+
     // Poppetjes (met diepte, zodat voertuigen ervoor langs kunnen)
     gl.depthMask(true);
-    const overlays = [];
     if (showPlayers) {
       game.players.forEach((p, i) => this.drawPlayer(game, p, game.mode === 'duel' ? i : -1, overlays));
     }
@@ -1673,7 +1679,7 @@ export class Renderer3D {
   weatherEnv(game) {
     const w = game.params.weather;
     const ps = game.players;
-    const playing = game.state !== 'ready' && game.state !== 'gameover';
+    const playing = game.showPlayers;
     const player = playing ? [ps.reduce((s, p) => s + p.col + 0.5, 0) / ps.length, ps.reduce((s, p) => s + p.row + 0.5, 0) / ps.length] : [COLS / 2, this.rows / 2];
     const none = [1e4, 2e4];
     // localMax < 1: ver weg zie je nog vage silhouetten (anders lijkt het scherm leeg)
@@ -2067,7 +2073,7 @@ export class Renderer3D {
       e.canvas.width = SPR_W;
       e.canvas.height = SPR_H;
       this.sprites.set(key, e);
-      if (this.sprites.size > 16) {
+      if (this.sprites.size > 48) {
         const [oldKey, old] = this.sprites.entries().next().value;
         if (old.tex) this.gl.deleteTexture(old.tex);
         this.sprites.delete(oldKey);
@@ -2089,6 +2095,67 @@ export class Renderer3D {
     });
     e.tex = this.upload(e.canvas, e.tex);
     return e.tex;
+  }
+
+  /** Online race: de andere spelers (doorzichtig, of gewoon op het hostscherm) met naamkaartje. */
+  drawGhosts3d(game, overlays) {
+    const list = game.ghosts;
+    if (!list || !list.length || game.state === 'ready') return;
+    const lean = this.pitch * LEAN_FACTOR;
+    const U = [0, Math.cos(lean), -Math.sin(lean)];
+    const R = [1, 0, 0];
+    const w = SPRITE_SCALE;
+    const h = SPRITE_SCALE * SPR_HU;
+    const below = SPRITE_SCALE * FEET_FROM_BOTTOM;
+    const alpha = game.spectator ? 1 : 0.42;
+    const camU = [0, Math.cos(this.pitch), -Math.sin(this.pitch)];
+    for (const g of list) {
+      const x = g.x + 0.5;
+      const z = g.y + 0.5;
+      const base = [x, -below * Math.cos(lean), z + below * Math.sin(lean)];
+      const C = [base[0] + (U[0] * h) / 2, base[1] + (U[1] * h) / 2, base[2] + (U[2] * h) / 2];
+      this.quads.add(C, R, U, w, h);
+      this.drawQuads(this.tex, this.spriteTexture({ look: g.look }, !!g.hit), [1, 1, 1, g.hit ? alpha * 0.6 : alpha]);
+      const head = [C[0], C[1] + (U[1] * h) / 2 + 0.16, C[2] + (U[2] * h) / 2];
+      overlays.push(() => {
+        const tex = this.labelTex(g.name, g.color);
+        this.quads.add(head, R, camU, tex.w, tex.h);
+        this.drawQuads(this.tex, tex.tex, [1, 1, 1, game.spectator ? 0.95 : 0.75]);
+      });
+    }
+  }
+
+  /** Naamkaartje (eigen cache, zodat 30 namen de andere texturen niet wegdrukken). */
+  labelTex(name, color) {
+    if (!this.labels) this.labels = new Map();
+    const key = `${name}|${color || ''}`;
+    let e = this.labels.get(key);
+    if (e) return e;
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d');
+    const font = '700 34px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.font = font;
+    const tw = Math.ceil(ctx.measureText(name).width) + 30;
+    c.width = Math.min(512, tw);
+    c.height = 48;
+    ctx.fillStyle = color || 'rgba(20, 24, 30, 0.85)';
+    const r = 22;
+    ctx.beginPath();
+    ctx.moveTo(r, 2);
+    ctx.lineTo(c.width - r, 2);
+    ctx.arc(c.width - r, 24, 22, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(r, 46);
+    ctx.arc(r, 24, 22, Math.PI / 2, (Math.PI * 3) / 2);
+    ctx.fill();
+    this.text(ctx, name, c.width / 2, 26, 34, '#ffffff', 700);
+    e = { tex: this.upload(c), w: (c.width / 48) * 0.3, h: 0.3 };
+    this.labels.set(key, e);
+    if (this.labels.size > 64) {
+      const [oldKey, old] = this.labels.entries().next().value;
+      this.gl.deleteTexture(old.tex);
+      this.labels.delete(oldKey);
+    }
+    return e;
   }
 
   hitInfo(game, p) {
