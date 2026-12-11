@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=b5dcb9e';
-import { layoutFor } from './themes.js?v=b5dcb9e';
+} from './config.js?v=53a6511';
+import { layoutFor } from './themes.js?v=53a6511';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -152,7 +152,8 @@ export class Traffic {
     // Bijzondere levels: geen hulpdiensten bij een eindbaas, geen aanrijdingen bij file of eindbaas
     // (de wachttijd loopt na zo'n level gewoon verder)
     this.paused = { emergency: !!this.params.boss, crash: !!this.jam || !!this.params.boss };
-    this.laneChangeIn = level >= LANE_CHANGE_FROM ? this.between(LANE_CHANGE_DELAY) : Infinity;
+    // In "extra pauze verdienen" wisselen auto's al vanaf level 1 van strook
+    this.laneChangeIn = level >= (mode === 'pauze' ? 1 : LANE_CHANGE_FROM) ? this.between(LANE_CHANGE_DELAY) : Infinity;
   }
 
   /**

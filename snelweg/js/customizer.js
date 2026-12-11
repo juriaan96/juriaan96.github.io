@@ -17,8 +17,8 @@ import {
   paintAvatar,
   paintFull,
   isBaseUnlocked,
-} from './character.js?v=b5dcb9e';
-import { ITEMS } from './themes.js?v=b5dcb9e';
+} from './character.js?v=53a6511';
+import { ITEMS } from './themes.js?v=53a6511';
 import {
   loadProfiles,
   saveProfile,
@@ -28,7 +28,7 @@ import {
   loadCollection,
   MAX_PROFILES,
   NAME_MAX_LENGTH,
-} from './storage.js?v=b5dcb9e';
+} from './storage.js?v=53a6511';
 
 const DELETE_CONFIRM_MS = 4000;
 

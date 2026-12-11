@@ -1,8 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=b5dcb9e';
-import { drawCharacter } from './character.js?v=b5dcb9e';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=b5dcb9e';
-import { laneShift } from './traffic.js?v=b5dcb9e';
-import { paintUnlimited, paintRoundSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=b5dcb9e';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=53a6511';
+import { drawCharacter } from './character.js?v=53a6511';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=53a6511';
+import { laneShift } from './traffic.js?v=53a6511';
+import { paintUnlimited, paintRoundSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=53a6511';
 
 const C = {
   grass: '#5a9443',

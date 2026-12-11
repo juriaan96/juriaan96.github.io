@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=b5dcb9e';
+import { themeIdFor } from './themes.js?v=53a6511';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -87,6 +87,11 @@ const ROAD_THEMES = ['nl100', 'fr110', 'ch120', 'nl130', 'de'];
 const THEME_LIMIT = { nl80: 80, be90: 90, nl100: 100, fr110: 110, ch120: 120, nl130: 130 };
 const INTRO_LEVELS = 6;
 export const RANDOM_FROM = 3; // vanaf dit level kan er weer of een gebeurtenis zijn
+// Extra pauze verdienen: eerst wegen met 2 + 2 rijstroken, vanaf PAUZE_WIDE_FROM met 3 + 3
+const PAUZE_NARROW = ['nl100', 'fr110', 'ch120'];
+const PAUZE_WIDE = ['nl130', 'de'];
+export const PAUZE_WIDE_FROM = 4;
+const PAUZE_RANDOM_FROM = 2; // weer en wegwerkzaamheden al vanaf level 2
 const WEATHER_CHANCE = 0.4;
 const EVENT_CHANCE = 0.35;
 
@@ -94,17 +99,23 @@ const EVENT_CHANCE = 0.35;
  * Kaart (wegtype) van een level. Levels 1–6: elke kaart één keer, van provinciale weg tot
  * Afsluitdijk. Daarna willekeurig, nooit twee keer dezelfde kaart achter elkaar.
  */
-export function themeForLevel(level, boss = bossFor(level)) {
+export function themeForLevel(level, boss = bossFor(level), mode = 'normal') {
   if (boss === 'circuit') return 'circuit';
-  if (level <= INTRO_LEVELS) return themeIdFor(70 + 10 * level);
-  const memo = themeMemo.get(level);
+  // Extra pauze verdienen: geen kennismakingsronde; het aantal rijstroken groeit mee met de
+  // moeilijkheid: eerst 2 + 2, vanaf PAUZE_WIDE_FROM 3 + 3.
+  const intro = mode === 'pauze' ? 0 : INTRO_LEVELS;
+  if (level <= intro) return themeIdFor(70 + 10 * level);
+  const key = mode + ':' + level;
+  const memo = themeMemo.get(key);
   if (memo) return memo;
+  let options = ROAD_THEMES;
+  if (mode === 'pauze') options = level < PAUZE_WIDE_FROM ? PAUZE_NARROW : PAUZE_WIDE;
   // Vergelijk met de kaart die het vorige level écht had (dus na diens eigen correctie)
-  const prev = themeForLevel(level - 1);
-  let i = Math.floor(levelRng(level, 1)() * ROAD_THEMES.length);
-  if (ROAD_THEMES[i] === prev) i = (i + 1 + Math.floor(levelRng(level, 2)() * (ROAD_THEMES.length - 1))) % ROAD_THEMES.length;
-  themeMemo.set(level, ROAD_THEMES[i]);
-  return ROAD_THEMES[i];
+  const prev = level > 1 ? themeForLevel(level - 1, bossFor(level - 1), mode) : '';
+  let i = Math.floor(levelRng(level, 1)() * options.length);
+  if (options[i] === prev) i = (i + 1 + Math.floor(levelRng(level, 2)() * (options.length - 1))) % options.length;
+  themeMemo.set(key, options[i]);
+  return options[i];
 }
 
 /** Eindbaas van een level: 'transport' (5, 15, 25 …), 'circuit' (10, 20, 30 …) of ''. */
@@ -120,15 +131,16 @@ function bossFor(level) {
  *            (De spitsfile 'jam' bestaat nog in traffic.js maar wordt niet meer gekozen.)
  * Willekeurig per spel, op elke kaart (zie themeForLevel).
  */
-export function levelExtras(level) {
+export function levelExtras(level, mode = 'normal') {
   const boss = bossFor(level);
   const rng = levelRng(level, 3);
+  const from = mode === 'pauze' ? PAUZE_RANDOM_FROM : RANDOM_FROM;
   let weather = 'clear';
-  if (level >= RANDOM_FROM && rng() < WEATHER_CHANCE) weather = ['rain', 'fog', 'night'][Math.floor(rng() * 3)];
+  if (level >= from && rng() < WEATHER_CHANCE) weather = ['rain', 'fog', 'night'][Math.floor(rng() * 3)];
   let event = '';
   const roll = rng();
   // Spitsfile is eruit: stilstaand verkeer maakte oversteken te makkelijk. Alleen wegwerkzaamheden.
-  if (!boss && level >= RANDOM_FROM && roll < EVENT_CHANCE) event = 'works';
+  if (!boss && level >= from && roll < EVENT_CHANCE) event = 'works';
   return { boss, weather, event };
 }
 
@@ -174,17 +186,18 @@ export function levelParams(level, mode = 'normal') {
     });
   }
   if (mode === 'pauze') {
-    // Extra pauze verdienen: de snelheid stijgt elk level met dezelfde stap, zonder plafond,
-    // zodat het blijft moeilijker worden. Het kleinste gat is minstens 0,45 s (ruim 4 stappen):
-    // oversteken blijft altijd mogelijk.
+    // Extra pauze verdienen: begint al pittig (ongeveer zoals level 4 in de gewone modus) en de
+    // snelheid stijgt elk level met dezelfde stap, zonder plafond. Het kleinste gat is minstens
+    // 0,45 s (ruim 4 stappen): oversteken blijft altijd mogelijk.
     const n = Math.max(0, level - 1);
+    const minGap = Math.max(1.0 - 0.05 * n, 0.45);
     return withAutobahn(level, {
-      baseSpeed: 3.4 + 0.8 * n,
-      // De gaten blijven elk level kleiner worden (pas rond level 16 op de ondergrens)
-      minGapTime: Math.max(1.2 - 0.05 * n, 0.45),
-      maxGapTime: Math.max(2.8 - 0.12 * n, Math.max(1.2 - 0.05 * n, 0.45) + 0.35),
+      baseSpeed: 5.0 + 0.9 * n,
+      // De gaten blijven elk level kleiner worden (rond level 12 op de ondergrens)
+      minGapTime: minGap,
+      maxGapTime: Math.max(2.2 - 0.12 * n, minGap + 0.3),
       speedLimit: 70 + 10 * level,
-    });
+    }, mode);
   }
   const n = Math.max(0, level - 1);
   return withAutobahn(level, {
@@ -195,10 +208,10 @@ export function levelParams(level, mode = 'normal') {
   });
 }
 
-function withAutobahn(level, params) {
+function withAutobahn(level, params, mode = 'normal') {
   // theme: soort weg (zie themes.js); bij de eindbaas "circuit" een racecircuit
-  const extras = levelExtras(level);
-  const theme = themeForLevel(level, extras.boss);
+  const extras = levelExtras(level, mode);
+  const theme = themeForLevel(level, extras.boss, mode);
   // Het bord toont de limiet van de kaart; de moeilijkheid (snelheid) komt van het level.
   // Autobahn: altijd boven AUTOBAHN_ABOVE (geen limiet).
   let speedLimit = params.speedLimit;
