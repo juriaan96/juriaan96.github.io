@@ -1,19 +1,21 @@
-import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=8467baa';
-import { Renderer } from './render.js?v=8467baa';
-import { Renderer3D } from './render3d.js?v=8467baa';
-import { rowKinds, ITEMS } from './themes.js?v=8467baa';
-import { BASES } from './character.js?v=8467baa';
-import { Input } from './input.js?v=8467baa';
-import { Gamepads } from './gamepad.js?v=8467baa';
-import { RaceClient, detectRaceServer } from './race.js?v=8467baa';
-import { drawQr } from './qr.js?v=8467baa';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=8467baa';
-import { createAvatar } from './character.js?v=8467baa';
-import { Customizer, displayName } from './customizer.js?v=8467baa';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=8467baa';
-import { AudioEngine } from './audio.js?v=8467baa';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=8467baa';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=8467baa';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=d543a38';
+import { Renderer } from './render.js?v=d543a38';
+import { Renderer3D } from './render3d.js?v=d543a38';
+import { rowKinds, ITEMS } from './themes.js?v=d543a38';
+import { BASES } from './character.js?v=d543a38';
+import { Input } from './input.js?v=d543a38';
+import { Gamepads } from './gamepad.js?v=d543a38';
+import { RaceClient, detectRaceServer } from './race.js?v=d543a38';
+import { drawQr } from './qr.js?v=d543a38';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=d543a38';
+import { ipToCode, codeToAddress } from './racecode.js?v=d543a38';
+import { cleanLook } from './character.js?v=d543a38';
+import { createAvatar } from './character.js?v=d543a38';
+import { Customizer, displayName } from './customizer.js?v=d543a38';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=d543a38';
+import { AudioEngine } from './audio.js?v=d543a38';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=d543a38';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=d543a38';
 import {
   loadSettings,
   saveSettings,
@@ -25,7 +27,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=8467baa';
+} from './storage.js?v=d543a38';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -853,8 +855,15 @@ function ghostColor(id) {
   return GHOST_COLORS[(id - 1) % GHOST_COLORS.length];
 }
 
+const RACE_CODE_KEY = 'snelweg-oversteken:racecode';
+
 function openRaceJoin() {
   raceUi.role = 'player';
+  // Niet op de laptop (bijv. op de website): eerst de code van het digibord invullen
+  const needCode = !raceUi.info;
+  $('race-code-field').hidden = !needCode;
+  $('race-help').hidden = !needCode;
+  $('race-host-btn').hidden = !needCode;
   $('race-join').hidden = false;
   $('race-wait').hidden = true;
   $('race-icon').textContent = '🏁';
@@ -863,9 +872,46 @@ function openRaceJoin() {
   $('race-leave').textContent = 'Terug';
   const input = $('race-name');
   if (!input.value) input.value = raceUi.name || displayName(profile);
+  const code = $('race-code');
+  if (needCode && !code.value) {
+    try {
+      code.value = localStorage.getItem(RACE_CODE_KEY) || '';
+    } catch (err) {
+      /* geen opslag */
+    }
+  }
   show('race', { focus: false });
-  input.focus({ preventScroll: true });
+  (needCode && input.value && !code.value ? code : input).focus({ preventScroll: true });
 }
+
+/** Code van het digibord -> adres van de laptop (of een melding als de code niet klopt). */
+function raceAddressFromForm() {
+  const input = $('race-code');
+  const addr = codeToAddress(input.value);
+  if (!addr) {
+    $('race-conn').textContent = input.value.trim() ? 'Deze code klopt niet. Kijk nog eens op het digibord.' : 'Vul de code van het digibord in.';
+    input.focus();
+    return null;
+  }
+  try {
+    localStorage.setItem(RACE_CODE_KEY, input.value.trim().toUpperCase());
+  } catch (err) {
+    /* niet erg */
+  }
+  return addr;
+}
+
+/** Naar de race-server op de laptop (een gewone http-pagina; vanaf https kan het spel er niet zelf heen verbinden). */
+function goToRaceServer(addr, query) {
+  $('race-conn').textContent = 'Verbinden met de laptop…';
+  // Ook je weergave (2D/3D) gaat mee; de laptop heeft een eigen opslag
+  location.href = `http://${addr.ip}:${addr.port}/?${query}&v=${settings.view === '3d' ? '3d' : '2d'}`;
+}
+
+actions['race-host'] = () => {
+  const addr = raceAddressFromForm();
+  if (addr) goToRaceServer(addr, 'host');
+};
 
 $('race-join').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -873,6 +919,12 @@ $('race-join').addEventListener('submit', (e) => {
   if (!name || isBlockedName(name)) {
     $('race-conn').textContent = name ? BLOCKED_NAME_TEXT : 'Vul eerst je naam in.';
     $('race-name').focus();
+    return;
+  }
+  if (!raceUi.info) {
+    // Op de website: doorsturen naar de laptop, met je naam en poppetje erbij
+    const addr = raceAddressFromForm();
+    if (addr) goToRaceServer(addr, `race&n=${encodeURIComponent(name)}&l=${encodeURIComponent(JSON.stringify(profile.look || {}))}`);
     return;
   }
   audio.unlock();
@@ -884,7 +936,7 @@ $('race-join').addEventListener('submit', (e) => {
   $('race-status').textContent = 'Verbinden…';
   $('race-sub').textContent = '';
   $('race-players').textContent = '';
-  race.connect(() => ({ t: 'join', client: race.id, name: raceUi.name, look: profile.look }));
+  race.connect(() => ({ t: 'join', client: race.id, name: raceUi.name, look: raceLook() }));
   $('race-leave').focus();
 });
 
@@ -907,12 +959,43 @@ function resetRaceState() {
   screens.racehost.classList.remove('is-racing');
 }
 
+const isLocalHost = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+
 function openRaceHost(key) {
   raceUi.role = 'host';
   raceUi.hostKey = key;
+  // Op een ander scherm dan de laptop zelf is de hostcode nodig
+  if (!key && !isLocalHost()) {
+    showHostKeyForm('');
+    return;
+  }
+  showHostKeyForm(null);
   $('rh-conn').textContent = 'Verbinden met de server…';
   show('racehost');
   race.connect(() => ({ t: 'host', key: raceUi.hostKey }));
+}
+
+/** Hostcode vragen (text = melding), of met null het formulier weer verbergen. */
+function showHostKeyForm(text) {
+  const ask = text !== null;
+  $('rh-keyform').hidden = !ask;
+  $('rh-grid').hidden = ask;
+  if (!ask) return;
+  $('rh-conn').textContent = text;
+  if (current !== 'racehost') show('racehost', { focus: false });
+  $('rh-key').focus({ preventScroll: true });
+}
+
+$('rh-keyform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const key = $('rh-key').value.trim().toUpperCase();
+  if (!key) return;
+  openRaceHost(key);
+});
+
+/** Uiterlijk voor de race: meegestuurd vanaf de website (ander adres = andere opslag), anders je profiel. */
+function raceLook() {
+  return raceUi.look || profile.look;
 }
 
 function closeRaceHost() {
@@ -950,7 +1033,11 @@ function onRaceMessage(m) {
       const url = raceJoinUrl(m);
       $('rh-url').textContent = url.replace(/^https?:\/\//, '');
       drawQr($('rh-qr'), url);
+      // Code voor "Online race" in het spel: het adres waarmee dít scherm de laptop bereikt
+      const own = isLocalHost() ? null : ipToCode(location.hostname, Number(location.port) || 80);
+      $('rh-code').textContent = own || m.code || '–';
       $('rh-conn').textContent = '';
+      showHostKeyForm(null);
       break;
     }
     case 'welcome':
@@ -1013,8 +1100,15 @@ function onRaceMessage(m) {
       $('race-conn').textContent = 'Je bent uit de race gehaald.';
       break;
     case 'error':
-      if (raceUi.role === 'host') $('rh-conn').textContent = m.code === 'hostkey' ? 'Verkeerde hostcode. Gebruik de hostlink uit het servervenster op de laptop.' : m.text;
-      else if (m.code === 'name') {
+      if (raceUi.role === 'host') {
+        if (m.code === 'hostkey') {
+          race.close();
+          $('rh-key').value = '';
+          showHostKeyForm('Deze hostcode klopt niet. Kijk in het zwarte venster op de laptop.');
+          return;
+        }
+        $('rh-conn').textContent = m.text;
+      } else if (m.code === 'name') {
         // Naam geweigerd door de server: terug naar het naamveld
         race.close();
         openRaceJoin();
@@ -1057,8 +1151,8 @@ function startRaceRound(m) {
   if (!host) {
     const me = raceUi.lobby && raceUi.lobby.players.find((p) => p.id === raceUi.myId);
     if (!raceUi.myId || (me && !me.inRound && !m.resume)) return; // te laat: volgende ronde
-    game.player.look = { ...profile.look };
-    game.player.face = profile.face || null;
+    game.player.look = { ...raceLook() };
+    game.player.face = raceUi.look ? null : profile.face || null;
   }
   raceUi.ghosts.clear();
   game.newRace({ seed: m.seed, level: m.level, round: m.round, spectator: host, startCol: host ? undefined : raceStartCol(raceUi.myId) });
@@ -1274,14 +1368,32 @@ function updateRace(dt) {
 }
 
 // Komt het spel van de race-server? Dan "Online race" in plaats van noncha.
+// Vanaf de website doorgestuurd: ?race&n=naam&l=uiterlijk&v=3d (de laptop heeft een eigen opslag).
 detectRaceServer().then((info) => {
   if (!info) return;
   raceUi.info = info;
-  $('menu-race').hidden = false;
   $('menu-noncha').hidden = true;
   const q = new URLSearchParams(location.search);
-  if (q.has('host')) openRaceHost(q.get('host') || '');
-  else if (q.has('race') && current === 'menu') openRaceJoin();
+  if (q.get('v') === '3d' || q.get('v') === '2d') {
+    setView(q.get('v'));
+    trySaveSettings();
+  }
+  if (q.has('l')) {
+    try {
+      raceUi.look = cleanLook(JSON.parse(q.get('l')));
+    } catch (err) {
+      /* ongeldig: gewoon het standaardpoppetje */
+    }
+  }
+  if (q.has('host')) {
+    openRaceHost((q.get('host') || '').toUpperCase());
+  } else if (q.has('race') && current === 'menu') {
+    const name = (q.get('n') || '').trim().slice(0, 14);
+    if (name) $('race-name').value = name;
+    openRaceJoin();
+    // Naam meegekregen: meteen meedoen
+    if (name && !isBlockedName(name)) $('race-join').requestSubmit ? $('race-join').requestSubmit() : $('race-join').dispatchEvent(new Event('submit', { cancelable: true }));
+  }
 });
 
 // --- Rad van fortuin ---------------------------------------------------------------------
@@ -1819,7 +1931,7 @@ function setView(view) {
   canvas.hidden = view === '3d';
   canvas3d.hidden = view !== '3d';
   const next = view === '3d' ? '2D' : '3D';
-  for (const btn of [$('btn-view'), $('menu-view')]) {
+  for (const btn of [$('btn-view'), $('menu-view'), $('rh-view'), $('rh-live-view')]) {
     btn.textContent = next;
     btn.setAttribute('aria-label', `Wissel naar ${next}-weergave`);
     btn.title = btn.getAttribute('aria-label');

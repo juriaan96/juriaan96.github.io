@@ -5,9 +5,9 @@
 // Elke sleutel bewaart { version, data }; bij een nieuwe opzet komt er een migratie bij in
 // MIGRATIONS, zodat oude data blijft werken.
 
-import { cleanLook, isFaceDataUrl, DEFAULT_LOOK } from './character.js?v=8467baa';
-import { ITEMS } from './themes.js?v=8467baa';
-import { isBlockedName } from './namefilter.js?v=8467baa';
+import { cleanLook, isFaceDataUrl, DEFAULT_LOOK } from './character.js?v=d543a38';
+import { ITEMS } from './themes.js?v=d543a38';
+import { isBlockedName } from './namefilter.js?v=d543a38';
 
 const PREFIX = 'snelweg-oversteken:';
 const VERSION = 1;

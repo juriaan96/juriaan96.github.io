@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f1216" />
     <title>Snelweg Oversteken</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/style.css?v=8467baa" />
+    <link rel="stylesheet" href="css/style.css?v=d543a38" />
     <script>
       // Startcontrole (bewust geen module en oude syntax): als het spel niet opstart, bijvoorbeeld
       // in een verouderde browser op een digibord, tonen we een duidelijke melding met de
@@ -38,7 +38,7 @@
         setTimeout(report, 8000);
       })();
     </script>
-    <script type="module" src="js/main.js?v=8467baa"></script>
+    <script type="module" src="js/main.js?v=d543a38"></script>
   </head>
   <body>
     <div id="app">
@@ -99,7 +99,7 @@
       </div>
 
       <!-- Versie en pushtijd (bij het live zetten ingevuld door het deploy-script) -->
-      <div id="version" class="version" aria-hidden="true">versie 8467baa · 11-12-2026 11:14</div>
+      <div id="version" class="version" aria-hidden="true">versie d543a38 · 11-12-2026 11:27</div>
 
       <!-- Meldingen voor schermlezers (onzichtbaar) -->
       <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -153,8 +153,8 @@
           <p id="menu-who" class="who"></p>
           <nav class="menu" aria-label="Hoofdmenu">
             <button type="button" class="btn primary" data-action="play" data-autofocus>Spelen</button>
-            <!-- Online race: alleen als het spel van de race-server op de laptop komt (dan in plaats van noncha) -->
-            <button type="button" class="btn" data-action="race" id="menu-race" hidden>Online race 🏁</button>
+            <!-- Online race: op de laptop zelf in plaats van noncha; elders vul je de code van het digibord in -->
+            <button type="button" class="btn" data-action="race" id="menu-race">Online race 🏁</button>
             <button type="button" class="btn" data-action="noncha" id="menu-noncha">Noncha mode</button>
             <button type="button" class="btn" data-action="duel">Samen spelen</button>
             <button type="button" class="btn" data-action="pauze">Extra pauze verdienen</button>
@@ -365,12 +365,16 @@
         <div class="panel">
           <p class="trophy" id="race-icon" aria-hidden="true">🏁</p>
           <h2 id="race-title">Online race</h2>
-          <form id="race-join" class="name-form">
+          <form id="race-join" class="race-form">
             <label for="race-name">Je naam</label>
-            <div class="row">
-              <input id="race-name" class="text-input" type="text" maxlength="14" autocomplete="nickname" enterkeyhint="go" spellcheck="false" />
-              <button type="submit" class="btn primary" data-autofocus>Meedoen</button>
+            <input id="race-name" class="text-input" type="text" maxlength="14" autocomplete="nickname" enterkeyhint="next" spellcheck="false" />
+            <!-- Alleen buiten de laptop (bijv. op de website): de code van het digibord -->
+            <div id="race-code-field" class="race-code-field" hidden>
+              <label for="race-code">Code van het digibord</label>
+              <input id="race-code" class="text-input race-code" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" enterkeyhint="go" spellcheck="false" placeholder="bijv. K7QM" />
             </div>
+            <button type="submit" class="btn primary" data-autofocus>Meedoen</button>
+            <p id="race-help" class="note" hidden>Zit op <strong>hetzelfde wifi</strong> als de laptop van de race. De code staat groot op het digibord. <a href="handleiding.html" target="_blank" rel="noopener">Handleiding</a></p>
           </form>
           <div id="race-wait" hidden>
             <p id="race-status" class="big"></p>
@@ -379,6 +383,7 @@
           </div>
           <p id="race-conn" class="status" role="status" aria-live="polite"></p>
           <nav class="menu">
+            <button type="button" class="btn" data-action="race-host" id="race-host-btn" hidden>Openen als digibord</button>
             <button type="button" class="btn" data-action="race-leave" id="race-leave">Terug</button>
           </nav>
         </div>
@@ -388,11 +393,21 @@
       <section id="screen-racehost" class="screen racehost" aria-labelledby="rh-title" hidden>
         <div class="panel wide rh-panel">
           <h2 id="rh-title">Online race</h2>
-          <div class="rh-grid">
+          <button type="button" class="icon-btn panel-corner view-btn" id="rh-view" data-action="view" aria-label="Wissel naar 3D-weergave">3D</button>
+          <!-- Hostcode nodig (digibord opent het hostscherm zonder of met een verkeerde code) -->
+          <form id="rh-keyform" class="race-form rh-keyform" hidden>
+            <label for="rh-key">Hostcode</label>
+            <input id="rh-key" class="text-input race-code" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            <button type="submit" class="btn primary">Openen</button>
+            <p class="note">De hostcode staat in het zwarte venster op de laptop (HOSTCODE).</p>
+          </form>
+          <div class="rh-grid" id="rh-grid">
             <div class="rh-join">
+              <p class="rh-code-line">Code: <strong id="rh-code" class="rh-code"></strong></p>
               <canvas id="rh-qr" width="264" height="264" aria-hidden="true"></canvas>
               <p class="rh-url" id="rh-url"></p>
-              <p class="note">Zet je telefoon of laptop op <strong>hetzelfde wifi</strong>, scan de code of typ het adres.</p>
+              <p class="note">Zet je telefoon of laptop op <strong>hetzelfde wifi</strong>. Scan de QR-code, of kies in het spel <strong>Online race</strong> en vul de code in.</p>
+              <p class="note"><a href="handleiding.html" target="_blank" rel="noopener">Handleiding (ook om af te drukken)</a></p>
             </div>
             <div class="rh-side">
               <p id="rh-winner" class="rh-winner" role="status" aria-live="polite"></p>
@@ -417,7 +432,10 @@
         <aside class="rh-live" id="rh-live" hidden>
           <p class="rh-live-title" id="rh-live-title">Ronde 1</p>
           <ol id="rh-live-list" class="rh-live-list"></ol>
-          <button type="button" class="btn" data-action="rh-stop">Stop ronde</button>
+          <div class="rh-live-btns">
+            <button type="button" class="btn" data-action="rh-stop">Stop ronde</button>
+            <button type="button" class="btn view-btn" id="rh-live-view" data-action="view" aria-label="Wissel naar 3D-weergave">3D</button>
+          </div>
         </aside>
       </section>
 

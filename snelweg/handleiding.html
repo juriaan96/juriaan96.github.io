@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Handleiding online race – Snelweg Oversteken</title>
+    <style>
+      body {
+        max-width: 46rem;
+        margin: 0 auto;
+        padding: 1.5rem 1.25rem 3rem;
+        background: #f6f7f9;
+        color: #1b1f24;
+        font: 17px/1.55 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      h1 {
+        margin: 0 0 0.2rem;
+        font-size: 1.8rem;
+      }
+      .lead {
+        margin: 0 0 1.5rem;
+        color: #4a5563;
+      }
+      h2 {
+        margin: 2rem 0 0.6rem;
+        padding-bottom: 0.25rem;
+        border-bottom: 3px solid #ffd400;
+        font-size: 1.3rem;
+      }
+      ol,
+      ul {
+        padding-left: 1.4rem;
+      }
+      li {
+        margin: 0.35rem 0;
+      }
+      .box {
+        margin: 1rem 0;
+        padding: 0.8rem 1rem;
+        border-left: 5px solid #ffd400;
+        border-radius: 6px;
+        background: #fff;
+      }
+      .students {
+        border-left-color: #2563eb;
+      }
+      code,
+      kbd {
+        padding: 0.05rem 0.35rem;
+        border-radius: 5px;
+        background: #e8ebef;
+        font-size: 0.95em;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+      }
+      td {
+        padding: 0.45rem 0.6rem;
+        border-top: 1px solid #e1e5ea;
+        vertical-align: top;
+      }
+      td:first-child {
+        width: 38%;
+        font-weight: 700;
+      }
+      .back {
+        display: inline-block;
+        margin-bottom: 1rem;
+      }
+      @media print {
+        body {
+          background: #fff;
+          font-size: 12pt;
+        }
+        .back {
+          display: none;
+        }
+        h2 {
+          page-break-after: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="back" href="./">← Terug naar het spel</a>
+    <h1>Online race – korte handleiding</h1>
+    <p class="lead">De hele klas speelt tegelijk op eigen telefoon of laptop. Wie het eerst aan de overkant is, wint de ronde. Het digibord laat iedereen live zien.</p>
+
+    <h2>Wat heb je nodig?</h2>
+    <ul>
+      <li>Een <strong>laptop</strong> met <a href="https://nodejs.org">Node.js</a> (de LTS-versie) en de map van het spel. Die haal je op GitHub met de groene knop <em>Code → Download ZIP</em>.</li>
+      <li>Een <strong>eigen wifi-netwerk</strong> (niet het schoolnetwerk) waar de laptop, het digibord en de leerlingen op zitten.</li>
+    </ul>
+
+    <h2>Klaarzetten (5 minuten)</h2>
+    <ol>
+      <li>Zet de laptop en het digibord op je eigen wifi.</li>
+      <li>Dubbelklik op de laptop op <code>start-race.bat</code>. De eerste keer vraagt Windows of Node.js het netwerk mag gebruiken: kies <strong>Toestaan</strong>.</li>
+      <li>Er opent een zwart venster met een <strong>RACECODE</strong> (bijv. <code>AAJW</code>) en een <strong>HOSTCODE</strong> (bijv. <code>K7Q2</code>). Laat dit venster open zolang je speelt.</li>
+      <li>Open op het <strong>digibord</strong> het spel (je website) en kies <strong>Online race</strong>. Vul de racecode in en kies <strong>Openen als digibord</strong>. Vul daarna de hostcode in.</li>
+      <li>Het digibord toont nu de code en een QR-code voor de leerlingen.</li>
+    </ol>
+
+    <div class="box students">
+      <strong>Uitleg voor leerlingen</strong>
+      <ol>
+        <li>Zet je telefoon of laptop op hetzelfde wifi (geen 4G).</li>
+        <li><strong>Scan de QR-code</strong> op het digibord, óf open het spel, kies <strong>Online race</strong> en vul de <strong>code van het digibord</strong> in.</li>
+        <li>Vul je naam in en tik op <strong>Meedoen</strong>. Wacht tot de race begint.</li>
+      </ol>
+    </div>
+
+    <h2>Spelen</h2>
+    <ol>
+      <li>Kies op het digibord het <strong>level</strong> (− / +) en druk op <strong>Start race</strong>.</li>
+      <li>3, 2, 1, <strong>lopen!</strong> Iedereen krijgt dezelfde weg en hetzelfde verkeer. Wie geraakt wordt, gaat terug naar de start. Er zijn geen levens.</li>
+      <li>Wie het eerst aan de overkant is, wint. De stand (aantal gewonnen rondes) loopt door.</li>
+      <li>Druk op <strong>Volgende ronde</strong> voor een nieuwe weg.</li>
+    </ol>
+
+    <h2>Knoppen op het digibord</h2>
+    <table>
+      <tr><td>Start race / Volgende ronde</td><td>Nieuwe ronde met aftellen</td></tr>
+      <tr><td>Stop ronde</td><td>Ronde afbreken (geen winnaar)</td></tr>
+      <tr><td>Level − / +</td><td>Makkelijker of moeilijker verkeer</td></tr>
+      <tr><td>Stand op 0</td><td>Gewonnen rondes van iedereen op nul</td></tr>
+      <tr><td>× achter een naam</td><td>Leerling uit de race halen</td></tr>
+      <tr><td>3D / 2D</td><td>Weergave wisselen</td></tr>
+      <tr><td>Stoppen</td><td>Hostscherm sluiten (de server blijft draaien)</td></tr>
+    </table>
+
+    <h2>Lukt het niet?</h2>
+    <ul>
+      <li><strong>Telefoon vindt het spel niet:</strong> staat die op hetzelfde wifi en niet op 4G? Staat de router in "gastmodus"? Zet die dan uit, want gastmodus schermt apparaten van elkaar af.</li>
+      <li><strong>Code werkt niet:</strong> de code hoort bij het netwerk van de laptop. Kreeg de laptop een ander wifi-netwerk, start <code>start-race.bat</code> dan opnieuw en gebruik de nieuwe code.</li>
+      <li><strong>"Node.js is niet gevonden":</strong> installeer het via <a href="https://nodejs.org">nodejs.org</a> en dubbelklik opnieuw.</li>
+      <li><strong>"Poort is al in gebruik":</strong> de server draait al (kijk of er nog een zwart venster openstaat).</li>
+      <li><strong>Naam wordt geweigerd:</strong> scheldwoorden en kwetsende namen mogen niet. Kies een andere naam.</li>
+      <li><strong>Wifi hapert even:</strong> geen probleem, het spel maakt vanzelf opnieuw verbinding en de leerling speelt verder.</li>
+    </ul>
+
+    <h2>Goed om te weten</h2>
+    <ul>
+      <li>Er gaat niets naar internet. Namen en standen blijven op de laptop en verdwijnen als je het zwarte venster sluit.</li>
+      <li>Alleen het digibord (met de hostcode) kan rondes starten. De hostcode is elke keer nieuw.</li>
+      <li>Een controller (bijv. Logitech Dual Action) werkt ook: kruisje = lopen, Start = pauze.</li>
+    </ul>
+  </body>
+</html>
