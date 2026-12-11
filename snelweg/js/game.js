@@ -16,10 +16,10 @@ import {
   WHEEL_MAX_LIVES,
   levelParams,
   newRunSeed,
-} from './config.js?v=a5e40b4';
-import { Traffic } from './traffic.js?v=a5e40b4';
-import { THEMES, pickPlace } from './themes.js?v=a5e40b4';
-import { Player } from './player.js?v=a5e40b4';
+} from './config.js?v=375f5f8';
+import { Traffic } from './traffic.js?v=375f5f8';
+import { THEMES, pickPlace } from './themes.js?v=375f5f8';
+import { Player } from './player.js?v=375f5f8';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -35,6 +35,11 @@ const DUEL_WIN_PAUSE = 1.8; // feestje voordat het winnaarsscherm komt
 const DUEL_START_COLS = [3, 9];
 // Zware voertuigen drukken je plat; lichte laten je wegtollen
 const HEAVY = ['truck', 'van', 'fire', 'ambulance', 'tractor', 'blade', 'werkwagen', 'pijlwagen'];
+// Rakelings: een rijdend voertuig in jouw strook komt binnen NEAR_MISS_GAP vakje van je af, en het
+// loopt goed af. De punten krijg je zodra het weer NEAR_MISS_CLEAR weg is of jij uit de strook bent.
+const NEAR_MISS_GAP = 0.3;
+const NEAR_MISS_CLEAR = 0.9;
+const NEAR_MISS_POINTS = 20; // × level
 const ITEMS_PER_LEVEL = 3; // spulletjes om te verzamelen per level
 const ITEM_POINTS = 25; // × level
 const WEATHER_NAMES = { rain: 'regen', fog: 'mist', night: 'nacht' };
@@ -80,6 +85,7 @@ export class Game {
     this.moves = [];
     this.moves2 = [];
     this.hitBy = null;
+    this.nearMisses = new Map();
     this.message = null;
     this.messageTimer = 0;
     this.traffic.reset(1);
@@ -241,6 +247,7 @@ export class Game {
     for (const p of this.players) p.reset();
     this.moves2 = [];
     this.winner = -1;
+    this.nearMisses = new Map(); // voertuig -> rijstrook: bijna geraakt, nog niet afgerekend
     this.furthestRow = this.layout.start;
     this.crossTime = 0;
     this.glimpseClock = 0;
@@ -468,6 +475,8 @@ export class Game {
     }
 
     if (this.player.row === ROW_FINISH) {
+      const [x0, x1] = this.player.hitbox();
+      this.checkNearMiss(x0, x1); // net ontsnapt in de laatste strook telt ook
       this.levelClear();
       return;
     }
@@ -475,6 +484,33 @@ export class Game {
     const [xMin, xMax] = this.player.hitbox();
     const vehicle = this.traffic.hitTest(this.player.row, xMin, xMax);
     if (vehicle) this.hit(vehicle);
+    else this.checkNearMiss(xMin, xMax);
+  }
+
+  /** Rakelings: bijna geraakt door een rijdend voertuig in jouw strook geeft punten (niet in samen spelen). */
+  checkNearMiss(xMin, xMax) {
+    if (this.mode === 'duel') return;
+    const tr = this.traffic;
+    const row = this.player.row;
+    const lane = tr.laneByRow.get(row);
+    if (lane && lane.kind === 'road') {
+      for (const v of lane.vehicles) {
+        if (v.nearMissed || v.fixed || v.skid !== undefined || this.nearMisses.has(v)) continue;
+        const gap = tr.edgeGap(v, xMin, xMax);
+        if (gap > 0 && gap < NEAR_MISS_GAP) this.nearMisses.set(v, lane);
+      }
+    }
+    // Goed afgelopen? (voertuig weer ver genoeg weg, of jij bent uit de strook)
+    for (const [v, vLane] of this.nearMisses) {
+      const gone = vLane.vehicles.indexOf(v) < 0;
+      if (!gone && vLane.row === row && tr.edgeGap(v, xMin, xMax) < NEAR_MISS_CLEAR) continue;
+      this.nearMisses.delete(v);
+      if (gone) continue; // verdwenen of van strook gewisseld: telt niet
+      v.nearMissed = true;
+      const points = NEAR_MISS_POINTS * this.level * this.multiplier;
+      this.score += points;
+      this.onEvent('nearmiss', { points, vehicle: v, x: v.x + v.length / 2 });
+    }
   }
 
   // --- Samen spelen ----------------------------------------------------------
@@ -527,6 +563,7 @@ export class Game {
   }
 
   hit(vehicle) {
+    this.nearMisses.clear(); // geraakt: geen rakelings-punten
     this.lives -= 1;
     this.hitBy = vehicle;
     this.state = 'hit';

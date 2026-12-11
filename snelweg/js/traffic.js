@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=a5e40b4';
-import { layoutFor } from './themes.js?v=a5e40b4';
+} from './config.js?v=375f5f8';
+import { layoutFor } from './themes.js?v=375f5f8';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -692,6 +692,14 @@ export class Traffic {
   }
 
   /** Geeft het voertuig (of wrak) terug dat het bereik [xMin, xMax] in deze rij raakt, of null. */
+  /**
+   * Afstand (vakjes) tussen de botsrand van voertuig v en de speler [xMin, xMax]; ≤ 0 = raak.
+   * Voor "rakelings" (bijna geraakt, zie game.js).
+   */
+  edgeGap(v, xMin, xMax) {
+    return Math.max(v.x + VEHICLE_HIT_INSET - xMax, xMin - (v.x + v.length - VEHICLE_HIT_INSET));
+  }
+
   hitTest(row, xMin, xMax) {
     // Op het gras (startberm, middenberm, overkant) ben je veilig: een uitstekend wrak van een
     // aanrijding op de weg ernaast kan je daar niet raken.

@@ -267,6 +267,10 @@ export class AudioEngine {
       case 'ui':
         this.tone(880, t, 0.05, { type: 'triangle', gain: 0.08 });
         break;
+      case 'nearmiss': // rakelings: "woesj" langs je heen en een opgelucht piepje omhoog
+        this.noiseBurst(t, 0.3, { freq: 900, endFreq: 3200, q: 1.2, gain: 0.35, pan });
+        this.tone(660, t + 0.12, 0.16, { type: 'triangle', endFreq: 1320, gain: 0.16 });
+        break;
       case 'tick': // rad van fortuin: pinnetje langs de wijzer
         this.noiseBurst(t, 0.02, { freq: 4200, q: 3, gain: 0.3 });
         this.tone(1800, t, 0.025, { type: 'square', gain: 0.05 });

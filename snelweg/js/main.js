@@ -1,15 +1,15 @@
-import { Game, MAX_LEVEL } from './game.js?v=a5e40b4';
-import { Renderer } from './render.js?v=a5e40b4';
-import { Renderer3D } from './render3d.js?v=a5e40b4';
-import { rowKinds, ITEMS } from './themes.js?v=a5e40b4';
-import { BASES } from './character.js?v=a5e40b4';
-import { Input } from './input.js?v=a5e40b4';
-import { createAvatar } from './character.js?v=a5e40b4';
-import { Customizer, displayName } from './customizer.js?v=a5e40b4';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=a5e40b4';
-import { AudioEngine } from './audio.js?v=a5e40b4';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=a5e40b4';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=a5e40b4';
+import { Game, MAX_LEVEL } from './game.js?v=375f5f8';
+import { Renderer } from './render.js?v=375f5f8';
+import { Renderer3D } from './render3d.js?v=375f5f8';
+import { rowKinds, ITEMS } from './themes.js?v=375f5f8';
+import { BASES } from './character.js?v=375f5f8';
+import { Input } from './input.js?v=375f5f8';
+import { createAvatar } from './character.js?v=375f5f8';
+import { Customizer, displayName } from './customizer.js?v=375f5f8';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=375f5f8';
+import { AudioEngine } from './audio.js?v=375f5f8';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=375f5f8';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=375f5f8';
 import {
   loadSettings,
   saveSettings,
@@ -21,7 +21,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=a5e40b4';
+} from './storage.js?v=375f5f8';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -139,6 +139,11 @@ function onGameEvent(type, data = {}) {
     vibrate([60, 40, 120]);
   }
   if (type === 'collect') onCollect(data);
+  if (type === 'nearmiss') {
+    game.setMessage({ points: `+${data.points}`, title: 'Rakelings!', text: 'bijna geraakt', toast: true }, 1.0);
+    announce(`Rakelings! ${data.points} punten.`);
+    vibrate(25);
+  }
   if (type === 'jamstop') announce('De file staat stil: nu oversteken!');
   if (type === 'jamgo') announce('Het verkeer trekt weer op.');
   if (type === 'transport') announce('Exceptioneel transport komt eraan.');

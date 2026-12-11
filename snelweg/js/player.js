@@ -1,5 +1,5 @@
-import { COLS, ROWS, ROW_START, STEP_COOLDOWN, HOP_TIME, PLAYER_HALF_WIDTH } from './config.js?v=a5e40b4';
-import { DEFAULT_LOOK } from './character.js?v=a5e40b4';
+import { COLS, ROWS, ROW_START, STEP_COOLDOWN, HOP_TIME, PLAYER_HALF_WIDTH } from './config.js?v=375f5f8';
+import { DEFAULT_LOOK } from './character.js?v=375f5f8';
 
 export class Player {
   constructor() {
