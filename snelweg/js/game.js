@@ -10,12 +10,16 @@ import {
   TIME_BONUS_WINDOW,
   TIME_BONUS_PER_SECOND,
   PAUZE_ATTEMPTS,
+  WHEEL_EVERY,
+  WHEEL_SEGMENTS,
+  WHEEL_SPEED_LEVELS,
+  WHEEL_MAX_LIVES,
   levelParams,
   newRunSeed,
-} from './config.js?v=39aca9a';
-import { Traffic } from './traffic.js?v=39aca9a';
-import { THEMES, pickPlace } from './themes.js?v=39aca9a';
-import { Player } from './player.js?v=39aca9a';
+} from './config.js?v=a5e40b4';
+import { Traffic } from './traffic.js?v=a5e40b4';
+import { THEMES, pickPlace } from './themes.js?v=a5e40b4';
+import { Player } from './player.js?v=a5e40b4';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -37,7 +41,8 @@ const WEATHER_NAMES = { rain: 'regen', fog: 'mist', night: 'nacht' };
 export const MAX_LEVEL = 30;
 
 /**
- * Spelstatus: 'ready' | 'playing' | 'hit' | 'levelclear' | 'gameover' | 'duelwon' | 'duelover'.
+ * Spelstatus: 'ready' | 'playing' | 'hit' | 'levelclear' | 'wheel' (rad van fortuin tussen twee
+ * levels) | 'gameover' | 'duelwon' | 'duelover'.
  * Modus: 'normal' | 'noncha' | 'duel' (samen spelen: twee spelers, wie het eerst overstaat wint)
  *        | 'pauze' (extra pauze verdienen: 3 beurten van 3 levens; de beste beurt telt).
  * In 'ready' rijdt alleen het verkeer (achtergrond van het menu).
@@ -48,8 +53,9 @@ export const MAX_LEVEL = 30;
  * In samen spelen bevat data.player de index van de speler (0 of 1).
  */
 export class Game {
-  constructor({ onGameOver = () => {}, onEvent = () => {}, onDuelOver = () => {} } = {}) {
+  constructor({ onGameOver = () => {}, onEvent = () => {}, onDuelOver = () => {}, onWheel = () => {} } = {}) {
     this.onGameOver = onGameOver;
+    this.onWheel = onWheel;
     this.onDuelOver = onDuelOver;
     this.onEvent = onEvent;
     this.traffic = new Traffic();
@@ -82,6 +88,52 @@ export class Game {
     // Extra pauze verdienen: huidige beurt (1..3) en de vastgezette scores van eerdere beurten
     this.attempt = 1;
     this.banked = [];
+    this.resetWheel();
+  }
+
+  // --- Rad van fortuin -------------------------------------------------------
+  // Elke WHEEL_EVERY punten: tussen twee levels de keus om te draaien of over te slaan.
+  // Status 'wheel': het verkeer rijdt door, de speler wacht (main.js toont het rad).
+
+  resetWheel() {
+    this.wheelNext = WHEEL_EVERY; // bij deze score mag je weer draaien
+    this.wheelPick = -1; // gekozen vakje (na draaien)
+    this.speedFactor = 1; // snelheid van het verkeer door het rad (1 = gewoon)
+    this.speedLevels = 0; // nog zoveel levels met die snelheid
+  }
+
+  /** Alleen in de gewone modus en bij extra pauze verdienen (niet blind of samen). */
+  get wheelAllowed() {
+    return this.mode === 'normal' || this.mode === 'pauze';
+  }
+
+  /** Draaien: kiest een vakje (index in WHEEL_SEGMENTS); main.js laat het rad daar stoppen. */
+  spinWheel(rng = Math.random) {
+    if (this.state !== 'wheel' || this.wheelPick >= 0) return -1;
+    this.wheelPick = Math.floor(rng() * WHEEL_SEGMENTS.length);
+    return this.wheelPick;
+  }
+
+  /** Het gekozen vakje uitvoeren (punten, hartjes of snelheid). Geeft het vakje terug. */
+  applyWheel() {
+    const seg = WHEEL_SEGMENTS[this.wheelPick];
+    if (!seg || this.state !== 'wheel') return null;
+    if (seg.points) this.score = Math.max(0, this.score + seg.points);
+    if (seg.lives) this.lives = Math.max(1, Math.min(WHEEL_MAX_LIVES, this.lives + seg.lives));
+    if (seg.speed) {
+      this.speedFactor = seg.speed;
+      this.speedLevels = WHEEL_SPEED_LEVELS;
+    }
+    this.onEvent('wheel', { good: seg.good });
+    return seg;
+  }
+
+  /** Na het rad (gedraaid of overgeslagen): door naar het volgende level. */
+  leaveWheel() {
+    if (this.state !== 'wheel') return;
+    this.wheelPick = -1;
+    this.level += 1;
+    this.startLevel();
   }
 
   /** Extra pauze verdienen: de beste score tot nu toe (best of 3), inclusief de lopende beurt. */
@@ -165,6 +217,7 @@ export class Game {
       this.player.startCol = Math.floor(COLS / 2);
     }
     this.score = 0;
+    this.resetWheel();
     this.maxLives = mode === 'noncha' ? NONCHA_LIVES : START_LIVES;
     this.lives = this.maxLives;
     this.paused = false;
@@ -173,6 +226,11 @@ export class Game {
 
   /** @param {boolean} [freshGame] begin van een spel (de eerste hulpdienst komt dan snel) */
   startLevel(freshGame = false) {
+    // Rad van fortuin: verkeer sneller of langzamer, een paar levels lang
+    this.speedBoost = this.speedLevels > 0 ? this.speedFactor : 1;
+    this.speedLevelsLeft = this.speedLevels; // incl. dit level (voor de melding)
+    if (this.speedLevels > 0) this.speedLevels -= 1;
+    this.traffic.speedFactor = this.speedBoost;
     this.traffic.reset(this.level, this.mode === 'duel' ? 'normal' : this.mode, freshGame);
     this.place = pickPlace(this.params.theme, this.place);
     // Aantal rijen en de startrij hangen af van het wegtype
@@ -200,6 +258,11 @@ export class Game {
     if (this.params.event === 'works') parts.push('Wegwerkzaamheden');
     if (this.params.event === 'jam') parts.push('Spitsfile: steek over als het stilstaat');
     if (WEATHER_NAMES[this.params.weather]) parts.push(WEATHER_NAMES[this.params.weather][0].toUpperCase() + WEATHER_NAMES[this.params.weather].slice(1));
+    if (this.speedBoost && this.speedBoost !== 1) {
+      const left = this.speedLevelsLeft;
+      const pct = Math.round(Math.abs(this.speedBoost - 1) * 100);
+      parts.push(`Rad: verkeer ${pct}% ${this.speedBoost > 1 ? 'sneller' : 'langzamer'}${left > 1 ? ` (nog ${left} levels)` : ' (laatste level)'}`);
+    }
     return parts.join(' · ');
   }
 
@@ -363,8 +426,18 @@ export class Game {
       case 'levelclear':
         this.timer -= dt;
         if (this.timer <= 0) {
-          this.level += 1;
-          this.startLevel();
+          if (this.wheelAllowed && this.score >= this.wheelNext) {
+            // Rad van fortuin: eerst kiezen (draaien of overslaan), dan pas het volgende level
+            this.wheelNext = (Math.floor(this.score / WHEEL_EVERY) + 1) * WHEEL_EVERY;
+            this.wheelPick = -1;
+            this.state = 'wheel';
+            this.moves = [];
+            this.setMessage(null);
+            this.onWheel({ score: this.score });
+          } else {
+            this.level += 1;
+            this.startLevel();
+          }
         }
         break;
       default:

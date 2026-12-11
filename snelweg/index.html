@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f1216" />
     <title>Snelweg Oversteken</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/style.css?v=39aca9a" />
+    <link rel="stylesheet" href="css/style.css?v=a5e40b4" />
     <script>
       // Startcontrole (bewust geen module en oude syntax): als het spel niet opstart, bijvoorbeeld
       // in een verouderde browser op een digibord, tonen we een duidelijke melding met de
@@ -38,7 +38,7 @@
         setTimeout(report, 8000);
       })();
     </script>
-    <script type="module" src="js/main.js?v=39aca9a"></script>
+    <script type="module" src="js/main.js?v=a5e40b4"></script>
   </head>
   <body>
     <div id="app">
@@ -97,7 +97,7 @@
       </div>
 
       <!-- Versie en pushtijd (bij het live zetten ingevuld door het deploy-script) -->
-      <div id="version" class="version" aria-hidden="true">versie 39aca9a · 11-12-2026 10:03</div>
+      <div id="version" class="version" aria-hidden="true">versie a5e40b4 · 11-12-2026 10:09</div>
 
       <!-- Meldingen voor schermlezers (onzichtbaar) -->
       <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -309,7 +309,8 @@
             <li>Je hebt <strong>3 beurten</strong> met elk <strong>3 hartjes</strong>.</li>
             <li>Hartjes op? Dan wordt de score van die beurt <strong>vastgezet</strong> en begin je opnieuw bij level 1.</li>
             <li><strong>Je beste beurt telt</strong> (best of 3).</li>
-            <li>Het wordt elk level een stukje sneller, zonder einde.</li>
+            <li>Het wordt elk level een stukje sneller en de weg wordt breder, zonder einde.</li>
+            <li>Elke <strong>2500 punten</strong> mag je aan het <strong>rad van fortuin</strong> draaien: bonus of straf. Je mag ook overslaan.</li>
           </ul>
           <nav class="menu">
             <button type="button" class="btn primary" data-action="pauze-start" data-autofocus>Start beurt 1</button>
@@ -333,6 +334,25 @@
             <button type="button" class="btn primary" data-action="pauze-start" id="pr-again-btn">Opnieuw</button>
             <button type="button" class="btn" data-action="menu">Hoofdmenu</button>
           </nav>
+        </div>
+      </section>
+
+      <!-- Rad van fortuin: tussen twee levels, elke 2500 punten (draaien of overslaan) -->
+      <section id="screen-wheel" class="screen" aria-labelledby="wheel-title" hidden>
+        <div class="panel wheel-panel">
+          <h2 id="wheel-title">Rad van fortuin</h2>
+          <p id="wheel-intro" class="note"></p>
+          <div class="wheel-wrap" aria-hidden="true">
+            <div class="wheel-pointer"></div>
+            <canvas id="wheel-canvas" width="360" height="360"></canvas>
+          </div>
+          <p id="wheel-result" class="wheel-result" role="status" aria-live="polite"></p>
+          <nav class="menu">
+            <button type="button" class="btn primary" data-action="wheel-spin" id="wheel-spin" data-autofocus>Draaien</button>
+            <button type="button" class="btn" data-action="wheel-skip" id="wheel-skip">Overslaan</button>
+            <button type="button" class="btn primary" data-action="wheel-go" id="wheel-go" hidden>Verder</button>
+          </nav>
+          <p class="hint">Groen = bonus, rood = straf. Sneller of langzamer verkeer duurt 3 levels.</p>
         </div>
       </section>
 

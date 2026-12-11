@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=39aca9a';
+import { themeIdFor } from './themes.js?v=a5e40b4';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -238,6 +238,22 @@ function withAutobahn(level, params, mode = 'normal') {
 export const PAUZE_POINTS_PER_MINUTE = 1000;
 export const PAUZE_MAX_MINUTES = 15;
 export const PAUZE_ATTEMPTS = 3;
+
+// Rad van fortuin: elke WHEEL_EVERY punten mag je tussen twee levels aan het rad draaien (of
+// overslaan). Om en om een bonus (good) en een straf. Snelheid geldt WHEEL_SPEED_LEVELS levels.
+export const WHEEL_EVERY = 2500;
+export const WHEEL_SPEED_LEVELS = 3;
+export const WHEEL_MAX_LIVES = 5;
+export const WHEEL_SEGMENTS = [
+  { short: '+5000', text: '+5000 punten!', good: true, points: 5000 },
+  { short: 'Sneller', text: 'Het verkeer rijdt 3 levels lang 25% sneller.', good: false, speed: 1.25 },
+  { short: '+1000', text: '+1000 punten!', good: true, points: 1000 },
+  { short: '−5000', text: '−5000 punten…', good: false, points: -5000 },
+  { short: 'Trager', text: 'Het verkeer rijdt 3 levels lang 25% langzamer.', good: true, speed: 0.75 },
+  { short: '−1 ♥', text: 'Je bent een hartje kwijt.', good: false, lives: -1 },
+  { short: '+1 ♥', text: 'Een extra hartje!', good: true, lives: 1 },
+  { short: '−1000', text: '−1000 punten…', good: false, points: -1000 },
+];
 
 /** Verdiende minuten extra pauze bij een totaal aantal punten. */
 export function pauzeMinutes(points) {

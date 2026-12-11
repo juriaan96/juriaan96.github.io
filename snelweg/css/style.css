@@ -1507,3 +1507,50 @@ html.smartboard .settings input[type='checkbox'] {
     height: min(220px, 50vh);
   }
 }
+
+/* Rad van fortuin (tussen twee levels) */
+.wheel-wrap {
+  position: relative;
+  width: 260px;
+  height: 260px;
+  margin: 10px auto 4px;
+}
+@supports (width: min(1px, 2px)) {
+  .wheel-wrap {
+    width: min(320px, 42vh, 70vw);
+    height: min(320px, 42vh, 70vw);
+  }
+}
+.wheel-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+.wheel-pointer {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  margin-left: -15px;
+  width: 0;
+  height: 0;
+  border-left: 15px solid transparent;
+  border-right: 15px solid transparent;
+  border-top: 28px solid #ffd400;
+  z-index: 1;
+}
+.wheel-result {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  font-weight: 800;
+  font-size: 1.25rem;
+}
+.wheel-result.good {
+  color: #4ade80;
+  color: var(--ok);
+}
+.wheel-result.bad {
+  color: #ff4d5e;
+  color: var(--danger);
+}

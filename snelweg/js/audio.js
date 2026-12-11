@@ -267,6 +267,18 @@ export class AudioEngine {
       case 'ui':
         this.tone(880, t, 0.05, { type: 'triangle', gain: 0.08 });
         break;
+      case 'tick': // rad van fortuin: pinnetje langs de wijzer
+        this.noiseBurst(t, 0.02, { freq: 4200, q: 3, gain: 0.3 });
+        this.tone(1800, t, 0.025, { type: 'square', gain: 0.05 });
+        break;
+      case 'wheelgood': // rad: bonus (jackpot-loopje)
+        [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, t + i * 0.07, 0.25, { type: 'triangle', gain: 0.2 }));
+        this.tone(1568, t + 0.38, 0.5, { type: 'triangle', gain: 0.2 });
+        break;
+      case 'wheelbad': // rad: straf ("wah-wah-wah")
+        [392, 370, 349].forEach((f, i) => this.tone(f, t + i * 0.28, 0.26, { type: 'sawtooth', gain: 0.09 }));
+        this.tone(330, t + 0.84, 0.7, { type: 'sawtooth', endFreq: 300, gain: 0.09 });
+        break;
       default:
         break;
     }

@@ -1,15 +1,15 @@
-import { Game, MAX_LEVEL } from './game.js?v=39aca9a';
-import { Renderer } from './render.js?v=39aca9a';
-import { Renderer3D } from './render3d.js?v=39aca9a';
-import { rowKinds, ITEMS } from './themes.js?v=39aca9a';
-import { BASES } from './character.js?v=39aca9a';
-import { Input } from './input.js?v=39aca9a';
-import { createAvatar } from './character.js?v=39aca9a';
-import { Customizer, displayName } from './customizer.js?v=39aca9a';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=39aca9a';
-import { AudioEngine } from './audio.js?v=39aca9a';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE } from './config.js?v=39aca9a';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=39aca9a';
+import { Game, MAX_LEVEL } from './game.js?v=a5e40b4';
+import { Renderer } from './render.js?v=a5e40b4';
+import { Renderer3D } from './render3d.js?v=a5e40b4';
+import { rowKinds, ITEMS } from './themes.js?v=a5e40b4';
+import { BASES } from './character.js?v=a5e40b4';
+import { Input } from './input.js?v=a5e40b4';
+import { createAvatar } from './character.js?v=a5e40b4';
+import { Customizer, displayName } from './customizer.js?v=a5e40b4';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=a5e40b4';
+import { AudioEngine } from './audio.js?v=a5e40b4';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=a5e40b4';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=a5e40b4';
 import {
   loadSettings,
   saveSettings,
@@ -21,7 +21,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=39aca9a';
+} from './storage.js?v=a5e40b4';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -65,6 +65,7 @@ const screens = {
   duelover: $('screen-duelover'),
   pauze: $('screen-pauze'),
   pauzeresult: $('screen-pauzeresult'),
+  wheel: $('screen-wheel'),
 };
 const srStatus = $('sr-status');
 
@@ -79,7 +80,7 @@ const customizer = new Customizer(screens.customize, {
 const faceEditor = new FaceEditor($('face-canvas'), $('face-zoom'));
 const audio = new AudioEngine();
 audio.setVolume(settings.sound, settings.volume);
-const game = new Game({ onGameOver: showGameOver, onEvent: onGameEvent, onDuelOver: showDuelOver });
+const game = new Game({ onGameOver: showGameOver, onEvent: onGameEvent, onDuelOver: showDuelOver, onWheel: showWheel });
 const renderer2d = new Renderer(canvas);
 const canvas3d = $('game3d');
 let renderer3d = null; // pas aangemaakt bij de eerste keer 3D
@@ -131,7 +132,8 @@ function onGameEvent(type, data = {}) {
   // Gebeurtenissen op een plek (aanrijding) klinken van die kant, anders vanaf de speler
   const me = game.players[who] || game.player;
   const pan = typeof data.x === 'number' ? Math.max(-1, Math.min(1, (data.x - (me.col + 0.5)) / 5)) : playerPan(who);
-  audio.play(type === 'duelwin' ? 'finish' : type, { pan });
+  if (type === 'wheel') audio.play(data.good ? 'wheelgood' : 'wheelbad');
+  else audio.play(type === 'duelwin' ? 'finish' : type, { pan });
   if (type === 'crash') {
     announce('Ongeluk! Pas op, er tollen auto’s over de weg.');
     vibrate([60, 40, 120]);
@@ -307,7 +309,7 @@ let backTarget = 'menu'; // waar "Terug" naartoe gaat vanuit highscores/instelli
 function show(name, { focus = true } = {}) {
   current = name;
   for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
-  hud.root.classList.toggle('is-hidden', name !== 'game' && name !== 'pause');
+  hud.root.classList.toggle('is-hidden', name !== 'game' && name !== 'pause' && name !== 'wheel');
   app.classList.toggle('duel', game.mode === 'duel' && (name === 'game' || name === 'pause'));
   updateTouchControls();
   if (focus && screens[name]) focusFirst(screens[name]);
@@ -440,6 +442,9 @@ const actions = {
     game.newGame('pauze', { nextAttempt: true });
     show('game');
   },
+  'wheel-spin': spinWheel,
+  'wheel-skip': () => leaveWheel(),
+  'wheel-go': () => leaveWheel(),
   'duel-start': () => startDuel(true),
   'duel-again': () => startDuel(false),
   menu: goMenu,
@@ -677,6 +682,7 @@ function handleMenuKey(e) {
     // Na een beurt niet per ongeluk de hele reeks weggooien; pas aan het eind terug naar het menu
     else if (current === 'pauzeresult' && game.banked.length >= PAUZE_ATTEMPTS) goMenu();
     else if (current === 'face') actions['face-cancel']();
+    else if (current === 'wheel' && !wheelSpin.running) leaveWheel(); // overslaan, of verder na het draaien
     else if (current === 'gameover' && active !== goName) goMenu(); // niet per ongeluk tijdens naam typen
     return;
   }
@@ -702,6 +708,138 @@ function handleMenuKey(e) {
     const next = i === -1 ? list[0] : list[(i + step + list.length) % list.length];
     next.focus();
   }
+}
+
+// --- Rad van fortuin ---------------------------------------------------------------------
+// Elke 2500 punten, tussen twee levels: draaien (bonus of straf) of overslaan. Het spel kiest het
+// vakje (game.spinWheel); hier draait het rad er zichtbaar naartoe en tikt het langs de pinnetjes.
+
+const wheelCanvas = $('wheel-canvas');
+const WHEEL_SEG = 360 / WHEEL_SEGMENTS.length;
+const wheelSpin = { angle: 0, running: false };
+
+function drawWheel() {
+  const ctx = wheelCanvas.getContext('2d');
+  const size = wheelCanvas.width;
+  const c = size / 2;
+  const r = c - 4;
+  ctx.clearRect(0, 0, size, size);
+  WHEEL_SEGMENTS.forEach((seg, i) => {
+    // Vakje i loopt (met de klok mee) van boven af: i × WHEEL_SEG … (i + 1) × WHEEL_SEG graden
+    const a0 = ((i * WHEEL_SEG - 90) * Math.PI) / 180;
+    const a1 = (((i + 1) * WHEEL_SEG - 90) * Math.PI) / 180;
+    ctx.beginPath();
+    ctx.moveTo(c, c);
+    ctx.arc(c, c, r, a0, a1);
+    ctx.closePath();
+    ctx.fillStyle = seg.good ? (i % 4 === 0 ? '#16a34a' : '#22a559') : i % 4 === 1 ? '#dc2626' : '#c0262f';
+    ctx.fill();
+    ctx.strokeStyle = '#fff7d6';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // Tekst langs de straal, leesbaar van buiten naar binnen
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.rotate((a0 + a1) / 2);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 26px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText(seg.short, r - 14, 1);
+    ctx.restore();
+  });
+  // Pinnetjes op de rand en een dop in het midden
+  ctx.fillStyle = '#ffd400';
+  for (let i = 0; i < WHEEL_SEGMENTS.length; i++) {
+    const a = ((i * WHEEL_SEG - 90) * Math.PI) / 180;
+    ctx.beginPath();
+    ctx.arc(c + Math.cos(a) * (r - 6), c + Math.sin(a) * (r - 6), 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(c, c, 26, 0, Math.PI * 2);
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fill();
+  ctx.strokeStyle = '#ffd400';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+}
+
+function setWheelAngle(deg) {
+  wheelSpin.angle = deg;
+  wheelCanvas.style.transform = `rotate(${deg.toFixed(2)}deg)`;
+}
+
+function showWheel({ score }) {
+  drawWheel();
+  setWheelAngle(wheelSpin.angle % 360);
+  wheelSpin.running = false;
+  $('wheel-intro').textContent = `Je hebt ${score} punten! Draai aan het rad voor een bonus of een straf, of sla over.`;
+  const result = $('wheel-result');
+  result.textContent = '';
+  result.className = 'wheel-result';
+  $('wheel-spin').hidden = false;
+  $('wheel-spin').disabled = false;
+  $('wheel-skip').hidden = false;
+  $('wheel-go').hidden = true;
+  show('wheel');
+  announce(`Rad van fortuin! Je hebt ${score} punten. Draaien of overslaan?`);
+}
+
+function spinWheel() {
+  if (wheelSpin.running) return;
+  const pick = game.spinWheel();
+  if (pick < 0) return;
+  wheelSpin.running = true;
+  $('wheel-spin').disabled = true;
+  $('wheel-skip').hidden = true;
+  // Eindstand: het midden van vakje `pick` onder de wijzer (bovenaan), met een klein beetje speling
+  const jitter = (Math.random() - 0.5) * WHEEL_SEG * 0.6;
+  const target = -(pick + 0.5) * WHEEL_SEG + jitter;
+  const from = wheelSpin.angle;
+  const turns = prefersReducedMotion() ? 1 : 5;
+  let to = target;
+  while (to < from + turns * 360) to += 360;
+  const duration = prefersReducedMotion() ? 600 : 3800;
+  const t0 = performance.now();
+  let lastSeg = -1;
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - k, 3);
+    setWheelAngle(from + (to - from) * eased);
+    // Tik bij elk pinnetje dat langs de wijzer komt
+    const under = Math.floor((((-wheelSpin.angle % 360) + 360) % 360) / WHEEL_SEG);
+    if (under !== lastSeg) {
+      if (lastSeg !== -1) audio.play('tick');
+      lastSeg = under;
+    }
+    if (k < 1) requestAnimationFrame(step);
+    else finishWheel();
+  };
+  requestAnimationFrame(step);
+}
+
+function finishWheel() {
+  wheelSpin.running = false;
+  const seg = game.applyWheel();
+  if (!seg) return leaveWheel();
+  const result = $('wheel-result');
+  result.textContent = seg.text;
+  result.className = `wheel-result ${seg.good ? 'good' : 'bad'}`;
+  announce(seg.text);
+  $('wheel-spin').hidden = true;
+  $('wheel-go').hidden = false;
+  $('wheel-go').focus();
+}
+
+function leaveWheel() {
+  if (wheelSpin.running) return;
+  game.leaveWheel();
+  show('game');
+}
+
+function prefersReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
 
 // --- Samen spelen ----------------------------------------------------------------------

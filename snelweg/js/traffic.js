@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=39aca9a';
-import { layoutFor } from './themes.js?v=39aca9a';
+} from './config.js?v=a5e40b4';
+import { layoutFor } from './themes.js?v=a5e40b4';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -114,6 +114,7 @@ export class Traffic {
     this.events = [];
     this.shifting = [];
     this.laneChangeIn = Infinity;
+    this.speedFactor = 1; // rad van fortuin (zie reset)
   }
 
   /**
@@ -122,6 +123,11 @@ export class Traffic {
    */
   reset(level, mode = 'normal', freshGame = true) {
     this.params = levelParams(level, mode);
+    // Rad van fortuin (game.js): alles een tijdje sneller of langzamer. De gaten blijven in tijd
+    // gelijk (zie minGapTime), dus oversteken blijft mogelijk.
+    if (this.speedFactor && this.speedFactor !== 1) {
+      this.params = Object.assign({}, this.params, { baseSpeed: this.params.baseSpeed * this.speedFactor });
+    }
     this.level = level;
     this.shifting = []; // voertuigen die nu van strook wisselen: { v, from }
     this.laneChangeIn = Infinity; // pas na de opwarmtijd (zie onderaan)
