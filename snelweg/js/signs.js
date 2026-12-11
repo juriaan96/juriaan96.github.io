@@ -40,6 +40,7 @@ export const FLAGS = {
   de: { dir: 'h', colors: ['#111111', '#dd0000', '#ffce00'] },
   ch: { dir: 'cross', colors: ['#da291c', '#ffffff'] },
   checkered: { dir: 'checker', colors: ['#111111', '#ffffff'] }, // geblokte vlag (circuit)
+  us: { dir: 'us', colors: ['#b22234', '#ffffff', '#3c3b6e'] }, // strepen en een blauw vlak met sterren
 };
 
 /** Geblokt patroon (finishvlag) in de rechthoek (x, y, w, h). */
@@ -216,6 +217,34 @@ export function paintItem(ctx, type, cx, cy, s) {
       ctx.arc(0.26, -0.22, 0.1, Math.PI * 1.5, Math.PI * 0.5);
       ctx.stroke();
       break;
+    case 'burger':
+      // Hamburger: broodje met sesamzaad, sla, kaas, burger
+      ctx.fillStyle = '#d98b3a';
+      ctx.beginPath();
+      ctx.moveTo(-0.36, -0.04);
+      ctx.quadraticCurveTo(-0.36, -0.36, 0, -0.36);
+      ctx.quadraticCurveTo(0.36, -0.36, 0.36, -0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fff3d6';
+      for (const [sx, sy] of [[-0.16, -0.2], [0.02, -0.27], [0.18, -0.18], [-0.02, -0.13]]) ctx.fillRect(sx, sy, 0.05, 0.03);
+      ctx.fillStyle = '#4caf50';
+      ctx.fillRect(-0.38, -0.05, 0.76, 0.07);
+      ctx.fillStyle = '#ffc93c';
+      ctx.beginPath();
+      ctx.moveTo(-0.36, 0.02);
+      ctx.lineTo(0.36, 0.02);
+      ctx.lineTo(0.2, 0.12);
+      ctx.lineTo(-0.2, 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#6b3a1e';
+      roundRect(ctx, -0.36, 0.06, 0.72, 0.13, 0.06);
+      ctx.fill();
+      ctx.fillStyle = '#d98b3a';
+      roundRect(ctx, -0.34, 0.2, 0.68, 0.14, 0.06);
+      ctx.fill();
+      break;
     default:
       break;
   }
@@ -228,6 +257,21 @@ export function paintFlag(ctx, x, y, w, h, flag) {
   if (!f) return;
   if (f.dir === 'checker') {
     paintCheckered(ctx, x, y, w, h, 4, 3);
+    return;
+  }
+  if (f.dir === 'us') {
+    // 13 strepen, een blauw vlak linksboven met witte stipjes als sterren
+    for (let i = 0; i < 13; i++) {
+      ctx.fillStyle = f.colors[i % 2];
+      ctx.fillRect(x, y + (i * h) / 13, w, h / 13 + 0.5);
+    }
+    const cw = w * 0.42;
+    const ch = (h * 7) / 13;
+    ctx.fillStyle = f.colors[2];
+    ctx.fillRect(x, y, cw, ch);
+    ctx.fillStyle = '#ffffff';
+    const d = Math.max(0.5, Math.min(cw, ch) * 0.07);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) ctx.fillRect(x + ((c + 0.5 + (r % 2) * 0.3) * cw) / 5.4 - d / 2, y + ((r + 0.5) * ch) / 4 - d / 2, d, d);
     return;
   }
   if (f.dir === 'cross') {
@@ -283,6 +327,55 @@ export function paintRoundSign(ctx, cx, cy, r, limit) {
   ctx.restore();
   const s = String(limit);
   fitText(ctx, s, cx, cy, r * 1.25, Math.round(r * (s.length > 2 ? 0.75 : 0.95)), '#111111', 800);
+}
+
+/**
+ * Amerikaans snelheidsbord: staand wit bord met zwarte rand, "SPEED LIMIT" en het getal (mph),
+ * in de rechthoek (x, y, w, h).
+ */
+export function paintUsSpeedSign(ctx, x, y, w, h, limit) {
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, x, y, w, h, w * 0.08);
+  ctx.fill();
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth = w * 0.05;
+  roundRect(ctx, x + w * 0.07, y + w * 0.07, w - w * 0.14, h - w * 0.14, w * 0.05);
+  ctx.stroke();
+  ctx.restore();
+  fitText(ctx, 'SPEED', x + w / 2, y + h * 0.22, w * 0.72, Math.round(h * 0.15), '#111111', 800);
+  fitText(ctx, 'LIMIT', x + w / 2, y + h * 0.38, w * 0.72, Math.round(h * 0.15), '#111111', 800);
+  fitText(ctx, String(limit), x + w / 2, y + h * 0.68, w * 0.78, Math.round(h * 0.38), '#111111', 800);
+}
+
+/** Interstate-schild (blauw met een rode kop en het wegnummer), gecentreerd op (cx, cy), grootte s. */
+function paintInterstateShield(ctx, cx, cy, s, number) {
+  ctx.save();
+  const shield = () => {
+    ctx.beginPath();
+    ctx.moveTo(cx - 0.46 * s, cy - 0.42 * s);
+    ctx.quadraticCurveTo(cx - 0.23 * s, cy - 0.52 * s, cx, cy - 0.42 * s);
+    ctx.quadraticCurveTo(cx + 0.23 * s, cy - 0.52 * s, cx + 0.46 * s, cy - 0.42 * s);
+    ctx.quadraticCurveTo(cx + 0.5 * s, cy + 0.2 * s, cx, cy + 0.52 * s);
+    ctx.quadraticCurveTo(cx - 0.5 * s, cy + 0.2 * s, cx - 0.46 * s, cy - 0.42 * s);
+    ctx.closePath();
+  };
+  ctx.fillStyle = '#ffffff';
+  shield();
+  ctx.fill();
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(0.86, 0.86);
+  ctx.translate(-cx, -cy);
+  shield();
+  ctx.clip();
+  ctx.fillStyle = '#1f4fa0';
+  ctx.fillRect(cx - s, cy - s, 2 * s, 2 * s);
+  ctx.fillStyle = '#c8102e';
+  ctx.fillRect(cx - s, cy - s, 2 * s, 0.75 * s);
+  ctx.restore();
+  ctx.restore();
+  fitText(ctx, String(number), cx, cy + 0.12 * s, 0.7 * s, Math.round(0.42 * s), '#ffffff', 800);
 }
 
 /** Autobahn-symbool (weg onder een viaduct), gecentreerd op (cx, cy) met grootte s. */
@@ -353,7 +446,7 @@ export function paintPlaceSign(ctx, x, y, w, h, style, place) {
     'nl-anwb': '#1f4fa0',
     'de-autobahn': '#1f4fa0',
     circuit: '#111111',
-  }[style] || '#1f4fa0';
+  }[style] || (style.indexOf('us-') === 0 ? '#106a3a' : '#1f4fa0'); // us-…: groen Amerikaans bord
   const edge = { 'be-kom': '#111111', 'fr-ville': '#d7261e' }[style] || '#ffffff';
   const ink = style === 'be-kom' || style === 'fr-ville' ? '#111111' : '#ffffff';
   ctx.fillStyle = edge;
@@ -375,10 +468,12 @@ export function paintPlaceSign(ctx, x, y, w, h, style, place) {
   // Symbool links (snelwegen) en de naam
   let tx = x + w / 2;
   let tw = w - inset * 4;
-  if (style === 'de-autobahn' || style === 'ch-green' || style === 'nl-autoweg') {
+  const us = style.indexOf('us-') === 0; // us-10: Interstate 10
+  if (style === 'de-autobahn' || style === 'ch-green' || style === 'nl-autoweg' || us) {
     const s = h * 0.62;
     const sx = x + inset + h * 0.45;
-    if (style === 'nl-autoweg') paintAutowegSymbol(ctx, sx, y + h / 2, s * 0.9);
+    if (us) paintInterstateShield(ctx, sx, y + h / 2, s * 1.15, style.slice(3));
+    else if (style === 'nl-autoweg') paintAutowegSymbol(ctx, sx, y + h / 2, s * 0.9);
     else paintAutobahnSymbol(ctx, sx, y + h / 2, s);
     tx = x + (h * 0.9 + w) / 2;
     tw = w - h * 0.9 - inset * 2;

@@ -12,10 +12,10 @@ import {
   PAUZE_ATTEMPTS,
   levelParams,
   newRunSeed,
-} from './config.js?v=53a6511';
-import { Traffic } from './traffic.js?v=53a6511';
-import { THEMES, pickPlace } from './themes.js?v=53a6511';
-import { Player } from './player.js?v=53a6511';
+} from './config.js?v=39aca9a';
+import { Traffic } from './traffic.js?v=39aca9a';
+import { THEMES, pickPlace } from './themes.js?v=39aca9a';
+import { Player } from './player.js?v=39aca9a';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -222,7 +222,7 @@ export class Game {
     if (!this.params.autobahn) {
       return {
         title: `Level ${this.level}`,
-        text: add(`${this.theme.label} · maximaal ${this.params.speedLimit} km/u · naar ${this.place}`),
+        text: add(`${this.theme.label} · maximaal ${this.params.speedLimit} ${this.theme.mph ? 'mph' : 'km/u'} · naar ${this.place}`),
         toast: true,
       };
     }

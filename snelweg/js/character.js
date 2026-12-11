@@ -22,6 +22,7 @@ export const BASES = {
   heidi: { name: 'Heidi', skin: '#ffe0bd', hair: '#f2c94c', hairStyle: 'long', unlock: { item: 'kaas', count: 5 } },
   hans: { name: 'Hans', skin: '#e8b48a', hair: '#6b3e1e', hairStyle: 'short', beard: true, unlock: { item: 'brezel', count: 5 } },
   coureur: { name: 'Coureur', skin: '#d9a066', hair: '#222222', hairStyle: 'short', glasses: true, unlock: { item: 'trofee', count: 3 } },
+  holly: { name: 'Holly', skin: '#f6d1a4', hair: '#f2c94c', hairStyle: 'long', glasses: true, unlock: { item: 'burger', count: 5 } },
 };
 
 /** Is dit poppetje vrijgespeeld? (Poppetjes zonder unlock zijn er altijd.) */

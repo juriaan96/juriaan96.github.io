@@ -1,15 +1,15 @@
-import { Game, MAX_LEVEL } from './game.js?v=53a6511';
-import { Renderer } from './render.js?v=53a6511';
-import { Renderer3D } from './render3d.js?v=53a6511';
-import { rowKinds, ITEMS } from './themes.js?v=53a6511';
-import { BASES } from './character.js?v=53a6511';
-import { Input } from './input.js?v=53a6511';
-import { createAvatar } from './character.js?v=53a6511';
-import { Customizer, displayName } from './customizer.js?v=53a6511';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=53a6511';
-import { AudioEngine } from './audio.js?v=53a6511';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE } from './config.js?v=53a6511';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=53a6511';
+import { Game, MAX_LEVEL } from './game.js?v=39aca9a';
+import { Renderer } from './render.js?v=39aca9a';
+import { Renderer3D } from './render3d.js?v=39aca9a';
+import { rowKinds, ITEMS } from './themes.js?v=39aca9a';
+import { BASES } from './character.js?v=39aca9a';
+import { Input } from './input.js?v=39aca9a';
+import { createAvatar } from './character.js?v=39aca9a';
+import { Customizer, displayName } from './customizer.js?v=39aca9a';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=39aca9a';
+import { AudioEngine } from './audio.js?v=39aca9a';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE } from './config.js?v=39aca9a';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=39aca9a';
 import {
   loadSettings,
   saveSettings,
@@ -21,7 +21,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=53a6511';
+} from './storage.js?v=39aca9a';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -156,7 +156,7 @@ function onGameEvent(type, data = {}) {
       announce(
         game.params.autobahn
           ? `Level ${data.level}. Autobahn: geen snelheidslimiet. Aan de overkant: ${game.place}.`
-          : `Level ${data.level}. ${game.theme.label}, maximaal ${game.params.speedLimit} kilometer per uur. Aan de overkant: ${game.place}.`,
+          : `Level ${data.level}. ${game.theme.label}, maximaal ${game.params.speedLimit} ${game.theme.mph ? 'mijl' : 'kilometer'} per uur. Aan de overkant: ${game.place}.`,
       );
       break;
     case 'median':

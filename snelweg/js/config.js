@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=53a6511';
+import { themeIdFor } from './themes.js?v=39aca9a';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -83,15 +83,29 @@ function levelRng(level, salt) {
 // Kaarten die na de kennismakingsronde (levels 1–6) willekeurig terugkomen: alleen wegen met
 // meer dan één rijstrook per richting en zonder fietsers (dus geen provinciale weg/gewestweg)
 const ROAD_THEMES = ['nl100', 'fr110', 'ch120', 'nl130', 'de'];
-// Snelheid op het bord bij elke kaart (de Autobahn heeft geen limiet; zie AUTOBAHN_ABOVE)
-const THEME_LIMIT = { nl80: 80, be90: 90, nl100: 100, fr110: 110, ch120: 120, nl130: 130 };
+// Amerikaanse freeways (4 + 4 en 5 + 5 rijstroken): in de gewone modus pas vanaf US_FROM
+const US_THEMES = ['usaz', 'ustx', 'usla'];
+const US_FROM = 11;
+// Snelheid op het bord bij elke kaart (de Autobahn heeft geen limiet; zie AUTOBAHN_ABOVE).
+// Amerikaanse kaarten in mph (zie THEMES[...].mph).
+const THEME_LIMIT = { nl80: 80, be90: 90, nl100: 100, fr110: 110, ch120: 120, nl130: 130, usaz: 75, ustx: 75, usla: 65 };
 const INTRO_LEVELS = 6;
 export const RANDOM_FROM = 3; // vanaf dit level kan er weer of een gebeurtenis zijn
-// Extra pauze verdienen: eerst wegen met 2 + 2 rijstroken, vanaf PAUZE_WIDE_FROM met 3 + 3
-const PAUZE_NARROW = ['nl100', 'fr110', 'ch120'];
-const PAUZE_WIDE = ['nl130', 'de'];
-export const PAUZE_WIDE_FROM = 4;
+// Extra pauze verdienen: het aantal rijstroken groeit mee met de moeilijkheid.
+// [vanaf level, kaarten]: 2 + 2, dan 3 + 3, dan 4 + 4 (Arizona, Texas), dan 5 + 5 (Los Angeles)
+export const PAUZE_TIERS = [
+  [1, ['nl100', 'fr110', 'ch120']],
+  [3, ['nl130', 'de']],
+  [5, ['usaz', 'ustx']],
+  [8, ['usla']],
+];
 const PAUZE_RANDOM_FROM = 2; // weer en wegwerkzaamheden al vanaf level 2
+
+function pauzeOptions(level) {
+  let options = PAUZE_TIERS[0][1];
+  for (const [from, list] of PAUZE_TIERS) if (level >= from) options = list;
+  return options;
+}
 const WEATHER_CHANCE = 0.4;
 const EVENT_CHANCE = 0.35;
 
@@ -102,14 +116,14 @@ const EVENT_CHANCE = 0.35;
 export function themeForLevel(level, boss = bossFor(level), mode = 'normal') {
   if (boss === 'circuit') return 'circuit';
   // Extra pauze verdienen: geen kennismakingsronde; het aantal rijstroken groeit mee met de
-  // moeilijkheid: eerst 2 + 2, vanaf PAUZE_WIDE_FROM 3 + 3.
+  // moeilijkheid (zie PAUZE_TIERS).
   const intro = mode === 'pauze' ? 0 : INTRO_LEVELS;
   if (level <= intro) return themeIdFor(70 + 10 * level);
   const key = mode + ':' + level;
   const memo = themeMemo.get(key);
   if (memo) return memo;
-  let options = ROAD_THEMES;
-  if (mode === 'pauze') options = level < PAUZE_WIDE_FROM ? PAUZE_NARROW : PAUZE_WIDE;
+  let options = level >= US_FROM ? ROAD_THEMES.concat(US_THEMES) : ROAD_THEMES;
+  if (mode === 'pauze') options = pauzeOptions(level);
   // Vergelijk met de kaart die het vorige level écht had (dus na diens eigen correctie)
   const prev = level > 1 ? themeForLevel(level - 1, bossFor(level - 1), mode) : '';
   let i = Math.floor(levelRng(level, 1)() * options.length);

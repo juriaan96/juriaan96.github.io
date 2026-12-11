@@ -35,6 +35,27 @@ const LANES_2X2 = [road(2, -1, 0.9, MIX.outer), road(3, -1, 1.15, MIX.inner), ro
 const race = (row) => ({ row, dir: 1, speed: 1.0, mix: { f1: 1 }, kind: 'road', gapScale: 0.75 });
 const LANES_CIRCUIT = [race(1), race(2), race(3), race(5), race(6), race(7)];
 
+// USA: brede freeways met k rijstroken per richting, op een eigen (groter) raster van 2k + 3 rijen:
+// rij 0 = overkant, 1..k = naar links, k + 1 = middenberm, k + 2..2k + 1 = naar rechts, 2k + 2 = start.
+// Buiten de langzame strook met vrachtwagens, binnen (tegen de middenberm) de snelle strook.
+const MIX_US = {
+  outer: { truck: 5, van: 3, car: 3 },
+  mid: { car: 6, van: 3, truck: 1, motor: 1 },
+  inner: { car: 5, sport: 2, motor: 1, van: 1 },
+};
+function usLanes(k) {
+  const lanes = [];
+  for (let i = 0; i < k; i++) {
+    // i = 0 buitenste strook … k - 1 binnenste strook
+    const speed = 0.8 + (0.4 * i) / (k - 1);
+    const mix = i === 0 ? MIX_US.outer : i === k - 1 ? MIX_US.inner : MIX_US.mid;
+    lanes.push(road(1 + i, -1, speed, mix), road(2 * k + 1 - i, 1, speed, mix));
+  }
+  return lanes.sort((a, b) => a.row - b.row);
+}
+const LANES_US4 = usLanes(4);
+const LANES_US5 = usLanes(5);
+
 /** Wat je per land kunt verzamelen (zie game.js), met enkelvoud en meervoud voor meldingen. */
 export const ITEMS = {
   tulp: ['tulp', 'tulpen'],
@@ -45,6 +66,7 @@ export const ITEMS = {
   kaas: ['kaasje', 'kaasjes'],
   brezel: ['brezel', 'brezels'],
   trofee: ['trofee', 'trofeeën'],
+  burger: ['hamburger', 'hamburgers'],
 };
 
 export const THEMES = {
@@ -183,6 +205,64 @@ export const THEMES = {
     scenery: 'trees',
     places: ['Zandvoort', 'Spa-Francorchamps', 'Nürburgring', 'Monza', 'Silverstone', 'Monaco'],
   },
+  // USA (grid: aantal rijen van het raster; mph: de limiet staat in mijl per uur)
+  usaz: {
+    label: 'Interstate in Arizona',
+    lanes: LANES_US4,
+    grid: 11,
+    mph: true,
+    speedSign: 'us',
+    median: 'concrete',
+    edge: 'solid',
+    yellowMedian: true, // gele streep langs de middenberm, zoals in Amerika
+    road: '#3e3f43',
+    grass: '#c9a66b', // woestijnzand
+    verge: '',
+    decor: 'desert',
+    placeSign: 'us-10',
+    flag: 'us',
+    item: 'burger',
+    scenery: 'cactus',
+    places: ['Phoenix', 'Tucson', 'Flagstaff', 'Tempe', 'Mesa', 'Yuma', 'Scottsdale'],
+  },
+  ustx: {
+    label: 'Interstate in Texas',
+    lanes: LANES_US4,
+    grid: 11,
+    mph: true,
+    speedSign: 'us',
+    median: 'concrete',
+    edge: 'solid',
+    yellowMedian: true,
+    road: '#4a4c50',
+    grass: '#8f9a4e',
+    verge: '',
+    decor: 'pumpjacks', // oliepompen
+    placeSign: 'us-45',
+    flag: 'us',
+    item: 'burger',
+    scenery: 'trees',
+    places: ['Houston', 'Dallas', 'Austin', 'San Antonio', 'El Paso', 'Fort Worth', 'Katy'],
+  },
+  usla: {
+    label: 'Freeway in Los Angeles',
+    lanes: LANES_US5,
+    grid: 13,
+    mph: true,
+    speedSign: 'us',
+    median: 'concrete',
+    edge: 'solid',
+    yellowMedian: true,
+    road: 'concrete',
+    grass: '#a3a957', // droog gras
+    verge: '',
+    decor: 'hollywood', // heuvels met het Hollywood-bord
+    placeSign: 'us-405',
+    flag: 'us',
+    item: 'burger',
+    scenery: 'palms',
+    places: ['Los Angeles', 'Santa Monica', 'Hollywood', 'Pasadena', 'Long Beach', 'Burbank', 'Malibu', 'Anaheim'],
+  },
 };
 
 /** Welk wegtype hoort bij deze maximumsnelheid. */
@@ -212,8 +292,10 @@ export function layoutFor(themeId) {
   let layout = layoutCache.get(themeId);
   if (layout) return layout;
   const t = THEMES[themeId] || THEMES.nl130;
-  // Eerst op het volle raster van 9 rijen, daarna de lege rijen eruit
-  const full = ['finish', 'verge', 'verge', 'verge', 'median', 'verge', 'verge', 'verge', 'start'];
+  // Eerst op het volle raster (9 rijen, of t.grid bij de brede Amerikaanse wegen), daarna de lege rijen eruit
+  const size = t.grid || 9;
+  const full = [];
+  for (let r = 0; r < size; r++) full.push(r === 0 ? 'finish' : r === size - 1 ? 'start' : r === (size - 1) / 2 ? 'median' : 'verge');
   if (!t.lanes) for (const r of [1, 2, 3, 5, 6, 7]) full[r] = 'road';
   else for (const lane of t.lanes) full[lane.row] = lane.kind;
   const map = [];

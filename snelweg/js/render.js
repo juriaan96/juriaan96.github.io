@@ -1,8 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=53a6511';
-import { drawCharacter } from './character.js?v=53a6511';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=53a6511';
-import { laneShift } from './traffic.js?v=53a6511';
-import { paintUnlimited, paintRoundSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=53a6511';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=39aca9a';
+import { drawCharacter } from './character.js?v=39aca9a';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=39aca9a';
+import { laneShift } from './traffic.js?v=39aca9a';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=39aca9a';
 
 const C = {
   grass: '#5a9443',
@@ -199,8 +199,11 @@ export class Renderer {
       const below = kinds[row + 1];
       if (above !== 'road' && above !== 'median') edgeLine(row + 0.04);
       if (below !== 'road' && below !== 'median') edgeLine(row + 1 - 0.09);
+      // Amerika: gele streep langs de middenberm
+      if (t.yellowMedian) ctx.fillStyle = '#f2c230';
       if (above === 'median') edgeLine(row + 0.04);
       if (below === 'median') edgeLine(row + 1 - 0.09);
+      ctx.fillStyle = C.line;
       if (below === 'road') for (let x = 0.3; x < COLS; x += 2.2) ctx.fillRect(x, row + 1 - 0.03, 1.1, 0.06);
     }
 
@@ -479,6 +482,56 @@ export class Renderer {
         ctx.fillRect(0, y0 + 0.02, COLS, 0.03);
         break;
       }
+      case 'desert': {
+        // Arizona: rode tafelbergen in de verte en saguaro-cactussen
+        ctx.fillStyle = '#b5583a';
+        ctx.beginPath();
+        ctx.moveTo(1.3, y0 + 0.42);
+        ctx.lineTo(1.7, y0 + 0.12);
+        ctx.lineTo(3.4, y0 + 0.12);
+        ctx.lineTo(3.8, y0 + 0.42);
+        ctx.moveTo(5.6, y0 + 0.42);
+        ctx.lineTo(5.9, y0 + 0.2);
+        ctx.lineTo(7.2, y0 + 0.2);
+        ctx.lineTo(7.5, y0 + 0.42);
+        ctx.fill();
+        ctx.fillStyle = '#8e3f28';
+        ctx.fillRect(1.6, y0 + 0.3, 2.0, 0.04);
+        ctx.fillRect(5.8, y0 + 0.34, 1.5, 0.03);
+        for (const x of [2.3, 4.5, 6.6, 8.4]) this.cactus2d(ctx, x, y0 + 0.9);
+        break;
+      }
+      case 'pumpjacks': {
+        // Texas: oliepompen ("jaknikkers") en een opslagtank
+        for (const x of [2.0, 4.6]) this.pumpjack2d(ctx, x, y0 + 0.88);
+        ctx.fillStyle = '#d7d9dc';
+        ctx.fillRect(6.8, y0 + 0.3, 1.4, 0.58);
+        ctx.fillStyle = '#b9bcc0';
+        ctx.fillRect(6.8, y0 + 0.3, 1.4, 0.08);
+        ctx.fillStyle = '#c8102e';
+        ctx.fillRect(6.8, y0 + 0.52, 1.4, 0.06);
+        break;
+      }
+      case 'hollywood': {
+        // Los Angeles: heuvels met het Hollywood-bord, en palmbomen
+        ctx.fillStyle = '#8a8a4a';
+        ctx.beginPath();
+        ctx.moveTo(1.3, y0 + 0.6);
+        ctx.quadraticCurveTo(3.0, y0 - 0.1, 5.2, y0 + 0.3);
+        ctx.quadraticCurveTo(7.0, y0 - 0.05, 9.3, y0 + 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.font = `900 ${Math.max(6, Math.round(0.26 * this.scale))}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('HOLLYWOOD', 5.0 * this.scale, (y0 + 0.36) * this.scale);
+        ctx.restore();
+        for (const x of [1.7, 8.9]) this.palm2d(ctx, x, y0 + 0.62);
+        break;
+      }
       case 'turbines': {
         // Windmolens
         for (const x of [2.4, 4.6, 6.8]) {
@@ -513,6 +566,63 @@ export class Renderer {
   }
 
   /** Den (driehoek) met de voet op (x, y). */
+  /** Saguaro-cactus van opzij, voet op (x, y). */
+  cactus2d(ctx, x, y) {
+    ctx.fillStyle = '#3f7d3a';
+    roundRect(ctx, x - 0.07, y - 0.62, 0.14, 0.62, 0.07);
+    ctx.fill();
+    roundRect(ctx, x - 0.27, y - 0.45, 0.1, 0.26, 0.05);
+    ctx.fill();
+    ctx.fillRect(x - 0.27, y - 0.26, 0.24, 0.08);
+    roundRect(ctx, x + 0.17, y - 0.52, 0.1, 0.26, 0.05);
+    ctx.fill();
+    ctx.fillRect(x + 0.03, y - 0.34, 0.24, 0.08);
+  }
+
+  /** Oliepomp (jaknikker) van opzij, voet op (x, y). */
+  pumpjack2d(ctx, x, y) {
+    ctx.fillStyle = '#4b5563';
+    ctx.fillRect(x - 0.5, y - 0.06, 1.1, 0.06); // voet
+    ctx.beginPath(); // bok
+    ctx.moveTo(x - 0.12, y - 0.06);
+    ctx.lineTo(x, y - 0.5);
+    ctx.lineTo(x + 0.12, y - 0.06);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.translate(x, y - 0.5);
+    ctx.rotate(-0.12);
+    ctx.fillStyle = '#e0a400';
+    ctx.fillRect(-0.55, -0.04, 0.95, 0.08); // balk
+    ctx.fillRect(-0.62, -0.08, 0.12, 0.3); // "paardenkop"
+    ctx.restore();
+    ctx.fillStyle = '#9ca3af';
+    ctx.fillRect(x - 0.57, y - 0.35, 0.02, 0.3); // stang naar de put
+  }
+
+  /** Palmboom van bovenaf, op (x, y). */
+  palm2d(ctx, x, y) {
+    ctx.fillStyle = C.shadow;
+    ctx.beginPath();
+    ctx.arc(x + 0.08, y + 0.08, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#3f8a3a';
+    ctx.lineWidth = 0.08;
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + Math.cos(a) * 0.22, y + Math.sin(a) * 0.22 - 0.05, x + Math.cos(a) * 0.34, y + Math.sin(a) * 0.34);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#7a5a33';
+    ctx.beginPath();
+    ctx.arc(x, y, 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   fir2d(ctx, x, y) {
     ctx.fillStyle = '#1f5130';
     ctx.beginPath();
@@ -649,6 +759,12 @@ export class Renderer {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, ox, oy);
       paintRoundSign(ctx, (mx + 0.42) * s, (my + 0.42) * s, 0.38 * s, game.params.speedLimit);
+      ctx.restore();
+    } else if (t.speedSign === 'us') {
+      // Amerikaans bord "SPEED LIMIT" (mph)
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, ox, oy);
+      paintUsSpeedSign(ctx, (mx + 0.12) * s, (my + 0.02) * s, 0.6 * s, 0.8 * s, game.params.speedLimit);
       ctx.restore();
     } else {
       fillRound(ctx, mx, my, 0.84, 0.84, 0.08, '#111');

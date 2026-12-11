@@ -16,12 +16,12 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=53a6511';
-import { drawCharacter } from './character.js?v=53a6511';
-import { PLAYER_COLORS, shade } from './render.js?v=53a6511';
-import { THEMES, rowKinds } from './themes.js?v=53a6511';
-import { laneShift } from './traffic.js?v=53a6511';
-import { paintUnlimited, paintRoundSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=53a6511';
+import { COLS, ROWS } from './config.js?v=39aca9a';
+import { drawCharacter } from './character.js?v=39aca9a';
+import { PLAYER_COLORS, shade } from './render.js?v=39aca9a';
+import { THEMES, rowKinds } from './themes.js?v=39aca9a';
+import { laneShift } from './traffic.js?v=39aca9a';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=39aca9a';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
@@ -45,6 +45,12 @@ const TURBINES = [
   [10.4, -2.6],
 ]; // windmolens (Duitsland)
 const TURBINE_H = 2.3; // hoogte van de mast
+// Oliepompen (Texas): de balk knikt op en neer (zie drawPumpjacks)
+const PUMPJACKS = [
+  [2.6, -2.0],
+  [5.6, -3.0],
+];
+const HOLLYWOOD = [5, 0.7, -3.07]; // Hollywood-bord op de heuvel (x, y, z)
 
 // Poppetje-textuur: 1 eenheid = SPR_W px; x -0.5..0.5, y -SPR_TOP..(SPR_H/SPR_W - SPR_TOP)
 const SPR_W = 128;
@@ -572,6 +578,10 @@ export class Renderer3D {
         paintRoundSign(ctx, 64, 64, 60, key.slice(6)); // gewoon verkeersbord (doorzichtige hoeken)
         return;
       }
+      if (key.indexOf('us:') === 0) {
+        paintUsSpeedSign(ctx, 22, 4, 84, 120, key.slice(3)); // Amerikaans staand bord (doorzichtig ernaast)
+        return;
+      }
       ctx.fillStyle = '#111';
       ctx.fillRect(0, 0, 128, 128);
       if (key.indexOf('unlimited') === 0) {
@@ -610,15 +620,17 @@ export class Renderer3D {
     const line = rgb('#f3f3ee');
     const post = rgb('#5b6068');
     // Kantstreep: doorgetrokken of onderbroken
-    const edgeLine = (z) => {
+    const edgeLine = (z, color = line) => {
       if (t.edge === 'curbs') {
         // Circuit: rood-witte curbs
         for (let x = -20, i = 0; x < COLS + 20; x += 0.5, i++) b.box(x + 0.25, 0.01, z, 0.5, 0.025, 0.16, rgb(i % 2 ? '#ffffff' : '#d62828'));
         return;
       }
-      if (t.edge === 'dashed') for (let x = -20; x < COLS + 20; x += 1.0) b.box(x + 0.28, 0.01, z, 0.55, 0.004, 0.05, line);
-      else b.box(XC, 0.01, z, W, 0.004, 0.05, line);
+      if (t.edge === 'dashed') for (let x = -20; x < COLS + 20; x += 1.0) b.box(x + 0.28, 0.01, z, 0.55, 0.004, 0.05, color);
+      else b.box(XC, 0.01, z, W, 0.004, 0.05, color);
     };
+    // Amerika: gele streep langs de middenberm
+    const medianLine = t.yellowMedian ? rgb('#f2c230') : line;
 
     if (t.decor === 'afsluitdijk') {
       // Afsluitdijk: alleen de dijk zelf is grond; het talud en het water liggen lager (zie buildDecor)
@@ -673,8 +685,8 @@ export class Renderer3D {
       if (kinds[row] !== 'road') continue;
       const above = kinds[row - 1];
       const below = kinds[row + 1];
-      if (above !== 'road') edgeLine(row + 0.065);
-      if (below !== 'road') edgeLine(row + 1 - 0.065);
+      if (above !== 'road') edgeLine(row + 0.065, above === 'median' ? medianLine : line);
+      if (below !== 'road') edgeLine(row + 1 - 0.065, below === 'median' ? medianLine : line);
       if (below === 'road') for (let x = -20.6; x < COLS + 20; x += 2.2) b.box(x + 0.55, 0.01, row + 1, 1.1, 0.004, 0.06, line);
     }
 
@@ -762,6 +774,19 @@ export class Renderer3D {
         b.box(x, 0, z, 0.14, 0.35, 0.14, trunk);
         for (let k = 0; k < 4; k++) b.box(x, 0.3 + k * 0.45, z, s * (1 - k * 0.22), 0.46, s * (1 - k * 0.22), fir, Math.PI / 4);
       }
+    } else if (t.scenery === 'cactus') {
+      // Arizona: saguaro-cactussen en struikjes in het zand
+      for (let i = 0; i < 22; i++) this.cactus(b, -14 + rnd() * (COLS + 28), -1.2 - rnd() * 8, rnd);
+      const bush = rgb('#7d8a4a');
+      for (let i = 0; i < 30; i++) b.box(-14 + rnd() * (COLS + 28), 0, -1 - rnd() * 8, 0.3, 0.18, 0.3, bush, rnd() * Math.PI);
+    } else if (t.scenery === 'palms') {
+      // Los Angeles: hoge palmbomen
+      for (let i = 0; i < 20; i++) {
+        const x = -14 + rnd() * (COLS + 28);
+        // niet vóór het Hollywood-bord (x 2–8) en het plaatsbord
+        if (x > 1.5 && x < 10.5) this.palm(b, x < 6 ? x - 4.5 : x + 4.5, -1.2 - rnd() * 2, rnd);
+        else this.palm(b, x, -1.2 - rnd() * 2.5, rnd);
+      }
     } else if (t.scenery !== 'none') {
       for (let i = 0; i < 48; i++) tree(-14 + rnd() * (COLS + 28), -1.1 - rnd() * 8, i);
     }
@@ -778,7 +803,11 @@ export class Renderer3D {
       const fh = 0.4;
       const fy = 1.3;
       const x0 = fx - 0.3;
-      if (flag.dir === 'checker') {
+      if (flag.dir === 'us') {
+        // 7 strepen (vereenvoudigd) en een blauw vlak linksboven
+        for (let i = 0; i < 7; i++) b.box(x0 + fw / 2, fy + fh - ((i + 1) * fh) / 7, fz, fw, fh / 7, 0.03, rgb(flag.colors[i % 2]));
+        b.box(x0 + fw * 0.21, fy + fh * 0.46, fz + 0.02, fw * 0.42, fh * 0.54, 0.01, rgb(flag.colors[2]));
+      } else if (flag.dir === 'checker') {
         for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) b.box(x0 + (c + 0.5) * (fw / 4), fy + r * (fh / 3), fz, fw / 4, fh / 3, 0.03, rgb((r + c) % 2 ? '#ffffff' : '#111111'));
       } else if (flag.dir === 'cross') {
         b.box(x0 + fw / 2, fy, fz, fw, fh, 0.03, rgb(flag.colors[0]));
@@ -794,7 +823,7 @@ export class Renderer3D {
 
     // Snelheidsbord (matrixbord of gewoon bord op een paal) en plaatsbord op de overkant
     b.box(0.6, 0, 0.3, 0.08, 1.2, 0.08, post);
-    if (t.speedSign !== 'round') b.box(0.6, 1.1, 0.3, 0.9, 0.9, 0.1, rgb('#111111'));
+    if (t.speedSign !== 'round' && t.speedSign !== 'us') b.box(0.6, 1.1, 0.3, 0.9, 0.9, 0.1, rgb('#111111'));
     // Circuit: geblokte start/finishlijn dwars over de baan
     if (t.edge === 'curbs') {
       kinds.forEach((k, row) => {
@@ -827,9 +856,77 @@ export class Renderer3D {
     if (bell) b.box(x + 0.42, 0.36, z + 0.0, 0.1, 0.12, 0.1, rgb('#d4a017'));
   }
 
+  /** Saguaro-cactus (stam met twee armen omhoog). */
+  cactus(b, x, z, rnd) {
+    const green = rgb('#3f7d3a');
+    const h = 1.2 + rnd() * 0.9;
+    b.box(x, 0, z, 0.22, h, 0.22, green);
+    const left = 0.35 + rnd() * 0.3;
+    b.box(x - 0.24, left, z, 0.3, 0.14, 0.14, green);
+    b.box(x - 0.36, left, z, 0.14, 0.5, 0.14, green);
+    const right = 0.55 + rnd() * 0.3;
+    b.box(x + 0.24, right, z, 0.3, 0.14, 0.14, green);
+    b.box(x + 0.36, right, z, 0.14, 0.45, 0.14, green);
+  }
+
+  /** Palmboom: hoge dunne stam met een kroon van bladeren. */
+  palm(b, x, z, rnd) {
+    const h = 2.6 + rnd() * 1.4;
+    b.box(x, 0, z, 0.14, h, 0.14, rgb('#8a6a45'));
+    const leaf = rgb(rnd() < 0.5 ? '#3f8a3a' : '#4f9a40');
+    const leaf2 = rgb('#2f6f2c');
+    // Kroon: een ster van bladeren, met daaronder een iets kleinere, gedraaide laag
+    for (let k = 0; k < 4; k++) b.box(x, h, z, 1.5, 0.05, 0.2, leaf, (k / 4) * Math.PI);
+    for (let k = 0; k < 4; k++) b.box(x, h - 0.14, z, 1.1, 0.05, 0.18, leaf2, ((k + 0.5) / 4) * Math.PI);
+    b.box(x, h - 0.2, z, 0.24, 0.24, 0.24, rgb('#6b4f2e'));
+  }
+
   /** Landschap per land achter de overkant (3D). */
   buildDecor(b, t, rnd, post) {
     switch (t.decor) {
+      case 'desert': {
+        // Arizona: rode tafelbergen (mesa's) in de verte
+        const rock = rgb('#b5583a');
+        const band = rgb('#8e3f28');
+        for (const [x, z, w, h] of [
+          [1.5, -9, 6, 2.2],
+          [11, -11, 8, 2.8],
+          [-8, -12, 7, 1.8],
+          [20, -10, 5, 2.0],
+        ]) {
+          b.box(x, 0, z, w, h, 3, rock);
+          b.box(x, h * 0.55, z + 0.02, w + 0.04, 0.18, 3.04, band);
+        }
+        break;
+      }
+      case 'pumpjacks': {
+        // Texas: oliepompen en opslagtanks
+        const steel = rgb('#4b5563');
+        const yellow = rgb('#e0a400');
+        for (const [x, z] of PUMPJACKS) {
+          b.box(x, 0, z, 1.8, 0.12, 0.5, steel); // voet
+          b.box(x - 0.15, 0, z, 0.1, 1.0, 0.4, steel); // bok (balk en stang: zie drawPumpjacks)
+          b.box(x - 1.0, 0, z, 0.3, 0.2, 0.3, steel); // put
+        }
+        for (const [x, z] of [
+          [8.5, -2.6],
+          [10.6, -3.2],
+        ]) {
+          b.box(x, 0, z, 1.6, 1.3, 1.6, rgb('#d7d9dc'), Math.PI / 8);
+          b.box(x, 0.8, z, 1.62, 0.12, 1.62, rgb('#c8102e'), Math.PI / 8);
+        }
+        break;
+      }
+      case 'hollywood': {
+        // Los Angeles: bruingroene heuvels (het Hollywood-bord staat erop, zie draw)
+        const hill = rgb('#8a8a4a');
+        const hill2 = rgb('#7a7a40');
+        b.box(5, 0, -4.6, 12, 1.2, 3, hill);
+        b.box(5, 1.2, -5.4, 8, 0.6, 2.4, hill2);
+        b.box(-5, 0, -6, 10, 1.4, 4, hill2, -0.1);
+        b.box(16, 0, -6.5, 9, 1.6, 4, hill2, 0.1);
+        break;
+      }
       case 'tulips': {
         // Tulpenveld en een molen (de wieken draaien, zie drawWindmill)
         const colors = ['#e63946', '#ffd60a', '#ff70a6', '#f77f00', '#ffffff', '#7b2cbf'].map(rgb);
@@ -1077,6 +1174,22 @@ export class Renderer3D {
     }
   }
 
+  /** Oliepompen (Texas): de balk knikt op en neer, de stang gaat mee. */
+  drawPumpjacks(b) {
+    const yellow = rgb('#e0a400');
+    const rod = rgb('#9ca3af');
+    for (const [x, z] of PUMPJACKS) {
+      const a = this.reducedMotion ? 0 : 0.22 * Math.sin(this.time * 2.2 + x);
+      const px = x - 0.15;
+      const py = 1.05;
+      b.box(px, py, z, 1.7, 0.1, 0.14, yellow, 0, a); // balk
+      const hx = px - Math.cos(a) * 0.85;
+      const hy = py - Math.sin(a) * 0.85;
+      b.box(hx, hy - 0.1, z, 0.16, 0.42, 0.16, yellow, 0, a); // "paardenkop"
+      b.box(hx - 0.02, 0, z, 0.04, Math.max(0.1, hy - 0.3), 0.04, rod); // stang naar de put
+    }
+  }
+
   /** Molenwieken (draaien langzaam). */
   drawWindmill(b) {
     const [wx, wz] = WINDMILL;
@@ -1278,6 +1391,7 @@ export class Renderer3D {
     if (theme.decor === 'afsluitdijk') this.drawBoats(dyn);
     if (theme.decor === 'tulips') this.drawWindmill(dyn);
     if (theme.decor === 'turbines') this.drawTurbines(dyn);
+    if (theme.decor === 'pumpjacks') this.drawPumpjacks(dyn);
     this.addWorks(dyn, game);
     this.updateParticles(game.paused ? 0 : dt, dyn);
     dyn.upload();
@@ -1326,6 +1440,15 @@ export class Renderer3D {
       [1, 1, 1, 1],
     );
 
+    if (theme.decor === 'hollywood') {
+      // Witte letters "HOLLYWOOD" op de heuvel
+      this.quads.add(HOLLYWOOD, [1, 0, 0], [0, 1, 0], 5.2, 0.8);
+      this.drawQuads(
+        tex,
+        this.canvasTex('hollywood', 320, 50, (ctx, w, h) => this.text(ctx, 'HOLLYWOOD', w / 2, h / 2 + 2, 46, '#ffffff', 900)),
+        [1, 1, 1, 1],
+      );
+    }
     if (theme.decor === 'frituur') {
       // Bord "FRITUUR" op het kraampje
       this.quads.add([FRITUUR[0] - 0.2, 0.78, FRITUUR[1] + 0.66], [1, 0, 0], [0, 1, 0], 1.6, 0.36);
