@@ -16,12 +16,12 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=d543a38';
-import { drawCharacter } from './character.js?v=d543a38';
-import { PLAYER_COLORS, shade } from './render.js?v=d543a38';
-import { THEMES, rowKinds } from './themes.js?v=d543a38';
-import { laneShift } from './traffic.js?v=d543a38';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=d543a38';
+import { COLS, ROWS } from './config.js?v=c622a5f';
+import { drawCharacter } from './character.js?v=c622a5f';
+import { PLAYER_COLORS, shade } from './render.js?v=c622a5f';
+import { THEMES, rowKinds } from './themes.js?v=c622a5f';
+import { laneShift } from './traffic.js?v=c622a5f';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=c622a5f';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
@@ -1682,6 +1682,10 @@ export class Renderer3D {
     const playing = game.showPlayers;
     const player = playing ? [ps.reduce((s, p) => s + p.col + 0.5, 0) / ps.length, ps.reduce((s, p) => s + p.row + 0.5, 0) / ps.length] : [COLS / 2, this.rows / 2];
     const none = [1e4, 2e4];
+    // Digibord bij een online race: wel de sfeer van mist of nacht, maar het hele veld blijft zichtbaar
+    if (game.spectator && (w === 'fog' || w === 'night')) {
+      return w === 'fog' ? { fog: [0.86, 0.88, 0.9], bright: 0.95, local: none, player, weather: w } : { fog: [0.03, 0.05, 0.11], bright: 0.7, local: none, player, weather: w };
+    }
     // localMax < 1: ver weg zie je nog vage silhouetten (anders lijkt het scherm leeg)
     if (w === 'fog') return { fog: [0.86, 0.88, 0.9], bright: 0.95, local: [1.8, 5.0], localMax: 0.86, player, weather: w };
     if (w === 'night') return { fog: [0.03, 0.05, 0.11], bright: 0.55, local: [2.6, 7.5], localMax: 0.93, player, weather: w };

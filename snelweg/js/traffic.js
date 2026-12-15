@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=d543a38';
-import { layoutFor } from './themes.js?v=d543a38';
+} from './config.js?v=c622a5f';
+import { layoutFor } from './themes.js?v=c622a5f';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -87,8 +87,10 @@ function isGone(dir, v) {
 
 /** Halve afmetingen (x, rij) van een gedraaid wrak. */
 function wreckExtent(w) {
-  const c = Math.abs(Math.cos(w.rot));
-  const s = Math.abs(Math.sin(w.rot));
+  // Afgerond: sin/cos kunnen per browser in het laatste bitje verschillen, en dit bepaalt of
+  // auto's remmen (online race: overal hetzelfde verkeer)
+  const c = Math.round(Math.abs(Math.cos(w.rot)) * 1e9) / 1e9;
+  const s = Math.round(Math.abs(Math.sin(w.rot)) * 1e9) / 1e9;
   const hl = w.v.length / 2;
   return [hl * c + 0.32 * s, hl * s + 0.32 * c];
 }
@@ -114,7 +116,8 @@ export class Traffic {
     this.events = [];
     this.shifting = [];
     this.laneChangeIn = Infinity;
-    this.speedFactor = 1; // rad van fortuin (zie reset)
+    this.speedFactor = 1; // rad van fortuin (zie reset); online race: verkeerssnelheid van het digibord
+    this.race = null; // online race: kaart, weer en wegwerkzaamheden van het digibord (zie racesettings.js)
   }
 
   /**
@@ -122,7 +125,7 @@ export class Traffic {
    *   Anders lopen de wachttijden door vanaf het vorige level (een level duurt vaak korter).
    */
   reset(level, mode = 'normal', freshGame = true) {
-    this.params = levelParams(level, mode);
+    this.params = levelParams(level, mode, this.race);
     // Rad van fortuin (game.js): alles een tijdje sneller of langzamer. De gaten blijven in tijd
     // gelijk (zie minGapTime), dus oversteken blijft mogelijk.
     if (this.speedFactor && this.speedFactor !== 1) {
@@ -506,7 +509,8 @@ export class Traffic {
           w.y = Math.min(hi, Math.max(lo, w.y));
           w.vy = -w.vy * 0.3;
         }
-        if (w.t > WRECK_SLIDE || Math.hypot(w.vx, w.vy) < 0.15) {
+        // sqrt in plaats van hypot: overal exact dezelfde uitkomst (online race: zelfde verkeer op elk apparaat)
+        if (w.t > WRECK_SLIDE || Math.sqrt(w.vx * w.vx + w.vy * w.vy) < 0.15) {
           w.phase = 'stay';
           w.t = 0;
         }

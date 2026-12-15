@@ -1,8 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=d543a38';
-import { drawCharacter } from './character.js?v=d543a38';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=d543a38';
-import { laneShift } from './traffic.js?v=d543a38';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=d543a38';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=c622a5f';
+import { drawCharacter } from './character.js?v=c622a5f';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=c622a5f';
+import { laneShift } from './traffic.js?v=c622a5f';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=c622a5f';
 
 const C = {
   grass: '#5a9443',
@@ -1148,7 +1148,9 @@ export class Renderer {
     f.setTransform(1, 0, 0, 1, 0, 0);
     f.globalCompositeOperation = 'source-over';
     f.clearRect(0, 0, W, H);
-    f.fillStyle = w === 'fog' ? 'rgba(222, 228, 234, 0.84)' : 'rgba(4, 8, 22, 0.86)';
+    // Digibord bij een online race: minder dicht, en licht rond elke speler (anders zie je niemand)
+    const thin = game.spectator;
+    f.fillStyle = w === 'fog' ? `rgba(222, 228, 234, ${thin ? 0.5 : 0.84})` : `rgba(4, 8, 22, ${thin ? 0.55 : 0.86})`;
     f.fillRect(0, 0, W, H);
     f.globalCompositeOperation = 'destination-out';
     const hole = (x, y, r0, r1, a = 1) => {
@@ -1163,6 +1165,7 @@ export class Renderer {
     if (game.showPlayers) {
       for (const p of game.players) hole(p.col + 0.5, p.row + 0.5, w === 'fog' ? 1.6 : 0.9, w === 'fog' ? 4.0 : 2.4);
     }
+    if (thin && w === 'night') for (const g of game.ghosts) hole(g.x + 0.5, g.y + 0.5, 0.5, 1.6);
     if (w === 'night') {
       // Koplampen schijnen vooruit, en het voertuig zelf is vaag te zien
       for (const lane of game.traffic.lanes) {

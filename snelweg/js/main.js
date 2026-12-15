@@ -1,21 +1,22 @@
-import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=d543a38';
-import { Renderer } from './render.js?v=d543a38';
-import { Renderer3D } from './render3d.js?v=d543a38';
-import { rowKinds, ITEMS } from './themes.js?v=d543a38';
-import { BASES } from './character.js?v=d543a38';
-import { Input } from './input.js?v=d543a38';
-import { Gamepads } from './gamepad.js?v=d543a38';
-import { RaceClient, detectRaceServer } from './race.js?v=d543a38';
-import { drawQr } from './qr.js?v=d543a38';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=d543a38';
-import { ipToCode, codeToAddress } from './racecode.js?v=d543a38';
-import { cleanLook } from './character.js?v=d543a38';
-import { createAvatar } from './character.js?v=d543a38';
-import { Customizer, displayName } from './customizer.js?v=d543a38';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=d543a38';
-import { AudioEngine } from './audio.js?v=d543a38';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=d543a38';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=d543a38';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=c622a5f';
+import { Renderer } from './render.js?v=c622a5f';
+import { Renderer3D } from './render3d.js?v=c622a5f';
+import { rowKinds, ITEMS } from './themes.js?v=c622a5f';
+import { BASES } from './character.js?v=c622a5f';
+import { Input } from './input.js?v=c622a5f';
+import { Gamepads } from './gamepad.js?v=c622a5f';
+import { RaceClient, detectRaceServer } from './race.js?v=c622a5f';
+import { drawQr } from './qr.js?v=c622a5f';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=c622a5f';
+import { ipToCode, codeToAddress } from './racecode.js?v=c622a5f';
+import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=c622a5f';
+import { cleanLook } from './character.js?v=c622a5f';
+import { createAvatar } from './character.js?v=c622a5f';
+import { Customizer, displayName } from './customizer.js?v=c622a5f';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=c622a5f';
+import { AudioEngine } from './audio.js?v=c622a5f';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=c622a5f';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=c622a5f';
 import {
   loadSettings,
   saveSettings,
@@ -27,7 +28,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=d543a38';
+} from './storage.js?v=c622a5f';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -311,6 +312,9 @@ if (new URLSearchParams(location.search).has('debug')) window.__snelweg = {
     audio,
     get renderer3d() {
       return renderer3d;
+    },
+    get race() {
+      return race;
     },
   };
 
@@ -902,6 +906,33 @@ function raceAddressFromForm() {
 }
 
 /** Naar de race-server op de laptop (een gewone http-pagina; vanaf https kan het spel er niet zelf heen verbinden). */
+/**
+ * Draait dit scherm oudere code dan de server (pagina stond al open vóór een update en de server
+ * is herstart)? Dan herladen en meteen weer meedoen, anders speelt het met andere regels.
+ */
+function checkRaceBuild(build) {
+  const mine = document.documentElement.getAttribute('data-build');
+  if (!build || !mine || build === mine) return false;
+  const KEY = 'snelweg-oversteken:race-reload';
+  try {
+    if (sessionStorage.getItem(KEY) === build) return false; // al eens geprobeerd: niet blijven herladen
+    sessionStorage.setItem(KEY, build);
+  } catch (err) {
+    return false;
+  }
+  race.close();
+  const view = `&v=${settings.view === '3d' ? '3d' : '2d'}`;
+  let query = '';
+  if (raceUi.role === 'host') query = `?host${raceUi.hostKey ? `=${encodeURIComponent(raceUi.hostKey)}` : ''}${view}`;
+  else {
+    query = `?race${raceUi.name ? `&n=${encodeURIComponent(raceUi.name)}` : ''}${view}`;
+    if (raceUi.look) query += `&l=${encodeURIComponent(JSON.stringify(raceUi.look))}`;
+  }
+  if (new URLSearchParams(location.search).has('debug')) query += '&debug';
+  location.replace(location.pathname + query);
+  return true;
+}
+
 function goToRaceServer(addr, query) {
   $('race-conn').textContent = 'Verbinden met de laptop…';
   // Ook je weergave (2D/3D) gaat mee; de laptop heeft een eigen opslag
@@ -1005,9 +1036,48 @@ function closeRaceHost() {
 }
 
 function setRaceLevel(level) {
-  raceUi.level = Math.max(1, Math.min(30, level));
+  raceUi.level = Math.max(RACE_LEVEL_MIN, Math.min(RACE_LEVEL_MAX, level));
   $('rh-level').textContent = raceUi.level;
   race.send({ t: 'level', level: raceUi.level });
+}
+
+// --- Instellingen voor de volgende ronde (digibord) ---
+function fillRaceSelect(id, list) {
+  const select = $(id);
+  select.textContent = '';
+  for (const [value, text] of list) {
+    const option = document.createElement('option');
+    option.value = String(value);
+    option.textContent = text;
+    select.appendChild(option);
+  }
+}
+fillRaceSelect('rh-map', [['random', 'Willekeurig']].concat(RACE_MAPS));
+fillRaceSelect('rh-weather', RACE_WEATHER);
+fillRaceSelect('rh-speed', RACE_SPEEDS);
+
+/** Keuzes van het digibord naar de server (die bewaart ze en stuurt ze naar iedereen). */
+function sendRaceSettings() {
+  race.send({
+    t: 'settings',
+    settings: { map: $('rh-map').value, weather: $('rh-weather').value, speed: Number($('rh-speed').value), works: $('rh-works').checked },
+  });
+}
+for (const id of ['rh-map', 'rh-weather', 'rh-speed', 'rh-works']) $(id).addEventListener('change', sendRaceSettings);
+
+/** Instellingen van de server op het hostscherm zetten (niet tijdens een ronde aan te passen). */
+function showRaceSettings(lobby, racing) {
+  const s = lobby.settings;
+  if (s) {
+    $('rh-map').value = s.map;
+    $('rh-weather').value = s.weather;
+    $('rh-speed').value = String(s.speed);
+    $('rh-works').checked = !!s.works;
+  }
+  for (const id of ['rh-map', 'rh-weather', 'rh-speed', 'rh-works']) $(id).disabled = racing;
+  // Wegwerkzaamheden kunnen niet op een weg met één rijstrook of op het circuit
+  const map = $('rh-map').value;
+  $('rh-works').closest('label').hidden = map === 'nl80' || map === 'be90' || map === 'circuit';
 }
 
 /** Adres voor de leerlingen: het adres waarmee dit scherm de server bereikt, anders het wifi-adres. */
@@ -1030,6 +1100,7 @@ function onRaceStatus(s) {
 function onRaceMessage(m) {
   switch (m.t) {
     case 'hosted': {
+      if (checkRaceBuild(m.build)) return;
       const url = raceJoinUrl(m);
       $('rh-url').textContent = url.replace(/^https?:\/\//, '');
       drawQr($('rh-qr'), url);
@@ -1041,6 +1112,7 @@ function onRaceMessage(m) {
       break;
     }
     case 'welcome':
+      if (checkRaceBuild(m.build)) return;
       raceUi.myId = m.id;
       break;
     case 'lobby':
@@ -1050,6 +1122,7 @@ function onRaceMessage(m) {
         renderRaceHost();
       } else renderRaceWait();
       syncGhostList();
+      checkRaceStillRunning(m);
       break;
     case 'countdown':
       startRaceRound(m);
@@ -1085,12 +1158,7 @@ function onRaceMessage(m) {
       onRaceWinner(m);
       break;
     case 'stopped':
-      game.raceOver();
-      clearCountdown();
-      if (raceUi.role === 'host') {
-        screens.racehost.classList.remove('is-racing');
-        renderRaceHost();
-      } else if (current === 'game' || current === 'pause') show('race', { focus: false });
+      backToRaceLobby();
       break;
     case 'kicked':
       race.close();
@@ -1155,7 +1223,10 @@ function startRaceRound(m) {
     game.player.face = raceUi.look ? null : profile.face || null;
   }
   raceUi.ghosts.clear();
-  game.newRace({ seed: m.seed, level: m.level, round: m.round, spectator: host, startCol: host ? undefined : raceStartCol(raceUi.myId) });
+  // Het verkeer loopt op de klok van de server (tijd 0 = begin van het aftellen), zodat alle
+  // schermen dezelfde auto's laten zien
+  const clock = typeof m.at === 'number' ? () => (race.serverNow() - m.at) / 1000 : null;
+  game.newRace({ seed: m.seed, level: m.level, round: m.round, spectator: host, startCol: host ? undefined : raceStartCol(raceUi.myId), clock, settings: m.settings || null });
   syncGhostList();
   for (const g of raceUi.ghosts.values()) {
     g.x = g.tx = raceStartCol(g.id);
@@ -1167,7 +1238,8 @@ function startRaceRound(m) {
   if (host) {
     screens.racehost.classList.add('is-racing');
     $('rh-live').hidden = false;
-    $('rh-live-title').textContent = `Ronde ${m.round} · level ${m.level}`;
+    const map = m.settings ? raceMapName(m.settings.map) : '';
+    $('rh-live-title').textContent = `Ronde ${m.round} · ${map ? map + ' · ' : ''}level ${m.level}`;
     renderRaceLive();
   } else {
     show('game');
@@ -1219,17 +1291,39 @@ function onRaceWinner(m) {
   game.setMessage({ title: mine ? 'Jij wint! 🏆' : `${m.name} wint!`, text: `in ${String(m.time).replace('.', ',')} s`, toast: true }, 2.5);
   announce(mine ? 'Jij wint de race!' : `${m.name} wint de race.`);
   clearTimeout(raceUi.resultTimer);
-  raceUi.resultTimer = setTimeout(() => {
-    if (raceUi.role === 'host') {
-      screens.racehost.classList.remove('is-racing');
-      $('rh-live').hidden = true;
-      renderRaceHost();
-      focusFirst(screens.racehost);
-    } else if (raceUi.role === 'player' && (current === 'game' || current === 'pause')) {
-      show('race', { focus: false });
-      $('race-leave').focus({ preventScroll: true });
-    }
-  }, 2600);
+  raceUi.resultTimer = setTimeout(backToRaceLobby, 2600);
+}
+
+/** Ronde voorbij: iedereen terug naar de lobby (spelers: wachtscherm, digibord: QR en uitslag). */
+function backToRaceLobby() {
+  clearTimeout(raceUi.resultTimer);
+  raceUi.resultTimer = 0;
+  clearCountdown();
+  if (game.mode === 'race') game.raceOver();
+  if (raceUi.role === 'host') {
+    screens.racehost.classList.remove('is-racing');
+    $('rh-live').hidden = true;
+    renderRaceHost();
+    if (current === 'racehost') focusFirst(screens.racehost);
+  } else if (raceUi.role === 'player' && RACE_PLAY_SCREENS.indexOf(current) >= 0) {
+    show('race', { focus: false });
+    renderRaceWait();
+    $('race-leave').focus({ preventScroll: true });
+  }
+}
+
+// Schermen waarop een speler tijdens een ronde kan staan (daarna altijd terug naar de lobby)
+const RACE_PLAY_SCREENS = ['game', 'pause', 'gameover', 'wheel'];
+
+/**
+ * Vangnet: de server zegt dat er geen ronde loopt (bijv. de uitslag gemist doordat de telefoon
+ * even op slot stond of de verbinding weg was), maar dit scherm speelt nog: terug naar de lobby.
+ */
+function checkRaceStillRunning(lobby) {
+  if (lobby.phase === 'countdown' || lobby.phase === 'race') return;
+  if (raceUi.resultTimer) return; // de uitslag staat nog even in beeld
+  const playing = raceUi.role === 'host' ? screens.racehost.classList.contains('is-racing') : RACE_PLAY_SCREENS.indexOf(current) >= 0;
+  if (playing) backToRaceLobby();
 }
 
 function standings(players) {
@@ -1287,6 +1381,7 @@ function renderRaceHost() {
   const online = lobby.players.filter((p) => p.online).length;
   $('rh-count').textContent = online;
   const racing = lobby.phase === 'countdown' || lobby.phase === 'race';
+  showRaceSettings(lobby, racing);
   $('rh-start').disabled = racing || online === 0;
   $('rh-start').textContent = lobby.round > 0 ? 'Volgende ronde' : 'Start race';
   $('rh-winner').textContent = lobby.winner ? `🏆 Ronde ${lobby.round}: ${lobby.winner.name} wint! (${String(lobby.winner.time).replace('.', ',')} s)` : online ? '' : 'Wachten op spelers…';

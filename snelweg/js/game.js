@@ -16,10 +16,10 @@ import {
   WHEEL_MAX_LIVES,
   levelParams,
   newRunSeed,
-} from './config.js?v=d543a38';
-import { Traffic } from './traffic.js?v=d543a38';
-import { THEMES, pickPlace } from './themes.js?v=d543a38';
-import { Player } from './player.js?v=d543a38';
+} from './config.js?v=c622a5f';
+import { Traffic } from './traffic.js?v=c622a5f';
+import { THEMES, pickPlace } from './themes.js?v=c622a5f';
+import { Player } from './player.js?v=c622a5f';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -40,6 +40,8 @@ const HEAVY = ['truck', 'van', 'fire', 'ambulance', 'tractor', 'blade', 'werkwag
 const NEAR_MISS_GAP = 0.3;
 const NEAR_MISS_CLEAR = 0.9;
 const NEAR_MISS_POINTS = 20; // × level
+const RACE_STEPS_PER_SECOND = 60; // online race: vaste stapjes voor het verkeer
+const RACE_MAX_STEPS_PER_FRAME = 600; // inhalen in porties (10 s per beeld), zodat het scherm niet vastloopt
 const ITEMS_PER_LEVEL = 3; // spulletjes om te verzamelen per level
 const ITEM_POINTS = 25; // × level
 const WEATHER_NAMES = { rain: 'regen', fog: 'mist', night: 'nacht' };
@@ -84,6 +86,11 @@ export class Game {
     this.ghosts = [];
     this.spectator = false; // hostscherm: alleen kijken, geen eigen poppetje
     this.raceRound = 0;
+    // Online race: het verkeer loopt in vaste stapjes op de klok van de server, zodat iedereen
+    // (en het digibord) precies dezelfde auto's ziet. raceClock() = seconden sinds de start.
+    this.raceClock = null;
+    this.trafficSteps = 0;
+    this.raceSettings = null;
     this.onWheel = onWheel;
     this.onDuelOver = onDuelOver;
     this.onEvent = onEvent;
@@ -227,9 +234,12 @@ export class Game {
     newRunSeed(opts.seed);
     // Online race: ook het verkeer uit een vaste reeks, zodat iedereen dezelfde weg ziet
     this.traffic.rng = mode === 'race' ? seededRng((opts.seed || 1) ^ 0x9e3779b9) : Math.random;
+    // Online race: kaart, weer, snelheid en wegwerkzaamheden van het digibord (null = gewoon spel)
+    this.raceSettings = mode === 'race' ? opts.settings || null : null;
     if (mode !== 'race') {
       this.ghosts = [];
       this.spectator = false;
+      this.raceClock = null;
     }
     this.mode = mode;
     this.level = opts.level || 1;
@@ -267,7 +277,8 @@ export class Game {
     this.speedBoost = this.speedLevels > 0 ? this.speedFactor : 1;
     this.speedLevelsLeft = this.speedLevels; // incl. dit level (voor de melding)
     if (this.speedLevels > 0) this.speedLevels -= 1;
-    this.traffic.speedFactor = this.speedBoost;
+    this.traffic.speedFactor = this.raceSettings ? this.raceSettings.speed || 1 : this.speedBoost;
+    this.traffic.race = this.raceSettings;
     this.traffic.reset(this.level, this.mode === 'duel' || this.mode === 'race' ? 'normal' : this.mode, freshGame);
     // Online race: iedereen dezelfde plaats op het bord (vorige plaats telt dan niet mee)
     this.place = this.mode === 'race' ? pickPlace(this.params.theme, '', this.traffic.rng) : pickPlace(this.params.theme, this.place);
@@ -287,9 +298,9 @@ export class Game {
     this.hitBy = null;
     this.placeItems();
     if (this.mode === 'race') {
-      // Online race: wachten op het startsein van de server (zie raceGo). Geen mist of nacht:
-      // op het digibord moet je iedereen kunnen zien.
-      if (this.params.weather === 'fog' || this.params.weather === 'night') this.params.weather = 'clear';
+      // Online race: wachten op het startsein van de server (zie raceGo). Het weer kiest het
+      // digibord (oude server zonder instellingen: geen mist of nacht).
+      if (!this.raceSettings && (this.params.weather === 'fog' || this.params.weather === 'night')) this.params.weather = 'clear';
       this.items = [];
       this.state = 'countdown';
       this.setMessage(null);
@@ -305,10 +316,29 @@ export class Game {
   // de rest) of 'raceover' (iemand heeft gewonnen). Geen levens: geraakt = terug naar de start.
 
   /** Nieuwe ronde: zelfde seed en level als de anderen. spectator = hostscherm (alleen kijken). */
-  newRace({ seed, level, round, spectator = false, startCol }) {
+  newRace({ seed, level, round, spectator = false, startCol, clock = null, settings = null }) {
     this.spectator = spectator;
     this.raceRound = round;
-    this.newGame('race', { seed, level, startCol });
+    this.newGame('race', { seed, level, startCol, settings });
+    this.raceClock = clock;
+    this.trafficSteps = 0;
+  }
+
+  /**
+   * Verkeer bijwerken tot de gedeelde racetijd, in vaste stapjes van 1/60 s. Zelfde seed + zelfde
+   * aantal stapjes = op elk apparaat dezelfde auto's, hoe snel of traag het scherm ook tekent.
+   * Loopt een apparaat achter (of komt het later binnen), dan haalt het in.
+   */
+  stepRaceTraffic() {
+    const target = Math.floor(Math.max(0, this.raceClock()) * RACE_STEPS_PER_SECOND);
+    let n = 0;
+    while (this.trafficSteps < target && n < RACE_MAX_STEPS_PER_FRAME) {
+      this.traffic.update(1 / RACE_STEPS_PER_SECOND);
+      this.trafficSteps += 1;
+      n += 1;
+    }
+    // Inhalen: geen stapel remgeluiden en aanrijdingen van seconden geleden
+    if (n > 6) this.traffic.events.length = 0;
   }
 
   /** Startsein: lopen! */
@@ -477,7 +507,8 @@ export class Game {
     this.time += dt;
     // Noncha: tijdens de onthulling staat het verkeer stil, zodat je ziet wat je raakte.
     const frozen = this.state === 'hit' && this.mode === 'noncha';
-    if (!frozen) this.traffic.update(dt);
+    if (this.mode === 'race' && this.raceClock) this.stepRaceTraffic();
+    else if (!frozen) this.traffic.update(dt);
     // Gebeurtenissen uit het verkeer (gepiep van remmen, aanrijding) alleen tijdens het spelen
     if (this.traffic.events.length) {
       const events = this.traffic.events.splice(0);

@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=d543a38';
+import { themeIdFor } from './themes.js?v=c622a5f';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -187,7 +187,7 @@ export const LANES = [
  *   de volgende op een vast punt. minGapTime is de gegarandeerde ondergrens: zo lang is een
  *   vakje in elke rijstrook minstens vrij, ook in de hoogste levels.
  */
-export function levelParams(level, mode = 'normal') {
+export function levelParams(level, mode = 'normal', race = null) {
   if (mode === 'noncha') {
     // Blind oversteken: rustiger verkeer, ruimere gaten (minstens 1,4 s, standaard 2 s) en
     // de moeilijkheid stijgt maar half zo snel per level.
@@ -219,13 +219,20 @@ export function levelParams(level, mode = 'normal') {
     minGapTime: Math.max(1.3 - 0.05 * n, 0.6),
     maxGapTime: Math.max(3.0 - 0.15 * n, Math.max(1.3 - 0.05 * n, 0.6) + 0.4),
     speedLimit: 70 + 10 * level, // getoond op het matrixbord
-  });
+  }, 'normal', race);
 }
 
-function withAutobahn(level, params, mode = 'normal') {
+/**
+ * race: online race met instellingen van het digibord { map, weather, works } (zie
+ * racesettings.js): kaart, weer en wegwerkzaamheden liggen dan vast, en geen eindbaas (behalve
+ * op het circuit, dat heeft zijn eigen verkeer).
+ */
+function withAutobahn(level, params, mode = 'normal', race = null) {
   // theme: soort weg (zie themes.js); bij de eindbaas "circuit" een racecircuit
-  const extras = levelExtras(level, mode);
-  const theme = themeForLevel(level, extras.boss, mode);
+  const extras = race
+    ? { boss: race.map === 'circuit' ? 'circuit' : '', weather: race.weather || 'clear', event: race.works ? 'works' : '' }
+    : levelExtras(level, mode);
+  const theme = race ? race.map : themeForLevel(level, extras.boss, mode);
   // Het bord toont de limiet van de kaart; de moeilijkheid (snelheid) komt van het level.
   // Autobahn: altijd boven AUTOBAHN_ABOVE (geen limiet).
   let speedLimit = params.speedLimit;
