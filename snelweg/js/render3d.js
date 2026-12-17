@@ -16,12 +16,12 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=47aaafe';
-import { drawCharacter } from './character.js?v=47aaafe';
-import { PLAYER_COLORS, shade } from './render.js?v=47aaafe';
-import { THEMES, rowKinds } from './themes.js?v=47aaafe';
-import { laneShift } from './traffic.js?v=47aaafe';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=47aaafe';
+import { COLS, ROWS } from './config.js?v=5dab449';
+import { drawCharacter } from './character.js?v=5dab449';
+import { PLAYER_COLORS, shade } from './render.js?v=5dab449';
+import { THEMES, rowKinds } from './themes.js?v=5dab449';
+import { laneShift } from './traffic.js?v=5dab449';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=5dab449';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
@@ -2216,8 +2216,34 @@ export class Renderer3D {
     const C = [base[0] + (U[0] * sh) / 2, base[1] + (U[1] * sh) / 2, base[2] + (U[2] * sh) / 2];
     const Rr = [R[0] * Math.cos(rot) + U[0] * Math.sin(rot), R[1] * Math.cos(rot) + U[1] * Math.sin(rot), R[2] * Math.cos(rot) + U[2] * Math.sin(rot)];
     const Ur = [-R[0] * Math.sin(rot) + U[0] * Math.cos(rot), -R[1] * Math.sin(rot) + U[1] * Math.cos(rot), -R[2] * Math.sin(rot) + U[2] * Math.cos(rot)];
+    // Special: spook (doorzichtig) en schild (bel om je heen)
+    const mine = p === game.player && game.specialsAllowed && !hit;
+    const ghost = mine && game.untouchable ? 0.4 + 0.15 * Math.sin((this.time || 0) * 10) : 1;
     this.quads.add(C, Rr, Ur, sw, sh);
-    this.drawQuads(this.tex, this.spriteTexture(p, !!hit), [1, 1, 1, 1]);
+    this.drawQuads(this.tex, this.spriteTexture(p, !!hit), [1, 1, 1, ghost]);
+    if (mine && game.shield) {
+      overlays.push(() => {
+        const r = Math.max(sw, sh) * 0.62;
+        this.quads.add(C, R, [0, Math.cos(this.pitch), -Math.sin(this.pitch)], r * 2, r * 2);
+        this.drawQuads(
+          this.tex,
+          this.canvasTex('shield-bubble', 128, 128, (ctx) => {
+            ctx.fillStyle = 'rgba(120, 200, 255, 0.18)';
+            ctx.strokeStyle = 'rgba(170, 225, 255, 0.95)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.arc(64, 64, 58, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.beginPath();
+            ctx.ellipse(44, 40, 16, 9, -0.6, 0, Math.PI * 2);
+            ctx.fill();
+          }),
+          [1, 1, 1, 1],
+        );
+      });
+    }
 
     // Boven het hoofd (naar de camera gericht)
     const headY = C[1] + (Ur[1] * sh) / 2;

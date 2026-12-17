@@ -16,12 +16,16 @@ import {
   WHEEL_MAX_LIVES,
   WHEEL_MAX_STAKE,
   wheelSegment,
+  SPECIALS,
+  SPECIAL_FROM_LEVEL,
+  SPECIAL_CHANCE,
+  pickSpecial,
   levelParams,
   newRunSeed,
-} from './config.js?v=47aaafe';
-import { Traffic } from './traffic.js?v=47aaafe';
-import { THEMES, pickPlace } from './themes.js?v=47aaafe';
-import { Player } from './player.js?v=47aaafe';
+} from './config.js?v=5dab449';
+import { Traffic } from './traffic.js?v=5dab449';
+import { THEMES, pickPlace } from './themes.js?v=5dab449';
+import { Player } from './player.js?v=5dab449';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -47,6 +51,7 @@ const RACE_MAX_STEPS_PER_FRAME = 600; // inhalen in porties (10 s per beeld), zo
 const RACE_SYNC_EVERY = 300; // elke 5 s een vingerafdruk van het verkeer naar de server
 const ITEMS_PER_LEVEL = 3; // spulletjes om te verzamelen per level
 const ITEM_POINTS = 25; // × level
+const SHIELD_SAFE = 1.5; // s onkwetsbaar nadat het schild een aanrijding opving
 const WEATHER_NAMES = { rain: 'regen', fog: 'mist', night: 'nacht' };
 export const MAX_LEVEL = 30;
 
@@ -126,6 +131,10 @@ export class Game {
     this.traffic.reset(1);
     this.place = pickPlace(this.params.theme); // plaats aan de overkant (wisselt per level)
     this.items = []; // spulletjes om te verzamelen (zie placeItems)
+    // Specials (?-blok): lopend effect { id, t (nog zoveel s), dur } en een schild voor de volgende aanrijding
+    this.effect = null;
+    this.shield = false;
+    this.safeTimer = 0; // onkwetsbaar (na het schild)
     // Extra pauze verdienen: huidige beurt (1..3) en de vastgezette scores van eerdere beurten
     this.attempt = 1;
     this.banked = [];
@@ -284,6 +293,7 @@ export class Game {
       this.player.startCol = typeof opts.startCol === 'number' ? opts.startCol : Math.floor(COLS / 2);
     }
     this.score = 0;
+    this.shield = false;
     this.resetWheel();
     this.maxLives = mode === 'noncha' ? NONCHA_LIVES : START_LIVES;
     this.lives = this.maxLives;
@@ -316,6 +326,8 @@ export class Game {
     this.glimpseClock = 0;
     this.moves = [];
     this.hitBy = null;
+    this.effect = null;
+    this.safeTimer = 0;
     this.placeItems();
     if (this.mode === 'race') {
       // Online race: wachten op het startsein van de server (zie raceGo). Het weer kiest het
@@ -466,6 +478,62 @@ export class Game {
         break;
       }
     }
+    // Special: een ?-blok op een rijstrook (niet in de race, niet blind of samen)
+    if (this.specialsAllowed && this.level >= SPECIAL_FROM_LEVEL && Math.random() < SPECIAL_CHANCE) {
+      const roads = this.traffic.lanes.filter((l) => l.kind === 'road').map((l) => l.row);
+      for (let tries = 0; tries < 20 && roads.length; tries++) {
+        const row = roads[Math.floor(Math.random() * roads.length)];
+        const col = 2 + Math.floor(Math.random() * 9);
+        if (used.has(`${col},${row}`)) continue;
+        this.items.push({ type: 'special', col, row, t: Math.random() * 6 });
+        break;
+      }
+    }
+  }
+
+  /** Specials alleen in het gewone spel en bij extra pauze verdienen. */
+  get specialsAllowed() {
+    return this.mode === 'normal' || this.mode === 'pauze';
+  }
+
+  // --- Specials ----------------------------------------------------------------
+
+  /** Special uitvoeren (id uit SPECIALS, of willekeurig). Geeft de special terug. */
+  activateSpecial(id) {
+    // Baanwisselchaos kan alleen als er ergens twee stroken dezelfde kant op gaan
+    const skip = this.traffic.canChaos() ? [] : ['chaos'];
+    const sp = id ? SPECIALS.find((s) => s.id === id) : pickSpecial(Math.random, skip);
+    if (!sp) return null;
+    if (sp.id === 'shield') this.shield = true;
+    else if (sp.id === 'pileup') this.traffic.pileUp();
+    else if (sp.id === 'chaos') {
+      this.traffic.chaos = sp.time;
+      this.effect = { id: sp.id, t: sp.time, dur: sp.time };
+    } else if (sp.time) this.effect = { id: sp.id, t: sp.time, dur: sp.time };
+    this.onEvent('special', { special: sp, good: sp.good });
+    return sp;
+  }
+
+  /** Snelheid van het verkeer door een special (1 = gewoon, 0 = stil). */
+  get effectScale() {
+    if (!this.effect) return 1;
+    const sp = SPECIALS.find((s) => s.id === this.effect.id);
+    return sp && typeof sp.scale === 'number' ? sp.scale : 1;
+  }
+
+  /** Spook of net gered door het schild: het verkeer kan je niet raken. */
+  get untouchable() {
+    return this.safeTimer > 0 || !!(this.effect && this.effect.id === 'ghost');
+  }
+
+  updateEffect(dt) {
+    if (this.safeTimer > 0) this.safeTimer = Math.max(0, this.safeTimer - dt);
+    if (!this.effect) return;
+    this.effect.t -= dt;
+    if (this.effect.t > 0) return;
+    const id = this.effect.id;
+    this.effect = null;
+    this.onEvent('specialend', { id });
   }
 
   /** Staat speler p op een spulletje? Dan oppakken (punten + verzameling, zie main.js). */
@@ -473,6 +541,10 @@ export class Game {
     const i = this.items.findIndex((it) => it.col === p.col && it.row === p.row);
     if (i === -1) return;
     const [it] = this.items.splice(i, 1);
+    if (it.type === 'special') {
+      this.activateSpecial();
+      return;
+    }
     const points = ITEM_POINTS * this.level * this.multiplier;
     if (this.mode !== 'duel') this.score += points;
     this.onEvent('collect', { item: it.type, points, player: who, x: it.col + 0.5 });
@@ -544,7 +616,12 @@ export class Game {
     // Noncha: tijdens de onthulling staat het verkeer stil, zodat je ziet wat je raakte.
     const frozen = this.state === 'hit' && this.mode === 'noncha';
     if (this.mode === 'race' && this.raceClock) this.stepRaceTraffic();
-    else if (!frozen) this.traffic.update(dt);
+    else if (!frozen) {
+      // Special: verkeer stil (bevriezen), langzamer of sneller
+      const scale = this.active ? this.effectScale : 1;
+      if (scale > 0) this.traffic.update(dt * scale);
+    }
+    if (this.active) this.updateEffect(dt);
     // Gebeurtenissen uit het verkeer (gepiep van remmen, aanrijding) alleen tijdens het spelen
     if (this.traffic.events.length) {
       const events = this.traffic.events.splice(0);
@@ -632,6 +709,7 @@ export class Game {
     }
 
     const [xMin, xMax] = this.player.hitbox();
+    if (this.untouchable) return; // spook: dwars door het verkeer (geen rakelings-punten)
     const vehicle = this.traffic.hitTest(this.player.row, xMin, xMax);
     if (vehicle) this.hit(vehicle);
     else this.checkNearMiss(xMin, xMax);
@@ -714,6 +792,13 @@ export class Game {
 
   hit(vehicle) {
     this.nearMisses.clear(); // geraakt: geen rakelings-punten
+    if (this.shield && this.mode !== 'race') {
+      // Schild: deze aanrijding telt niet, en even onkwetsbaar om weg te komen
+      this.shield = false;
+      this.safeTimer = SHIELD_SAFE;
+      this.onEvent('shieldhit', { vehicle });
+      return;
+    }
     if (this.mode !== 'race') this.lives -= 1; // race: geen levens, alleen terug naar de start
     this.hitBy = vehicle;
     this.state = 'hit';

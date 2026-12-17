@@ -283,6 +283,18 @@ export class AudioEngine {
         [392, 370, 349].forEach((f, i) => this.tone(f, t + i * 0.28, 0.26, { type: 'sawtooth', gain: 0.09 }));
         this.tone(330, t + 0.84, 0.7, { type: 'sawtooth', endFreq: 300, gain: 0.09 });
         break;
+      case 'special': // ?-blok: snel ratelend loopje omhoog
+        for (let i = 0; i < 8; i++) this.tone(600 + i * 110, t + i * 0.035, 0.05, { type: 'square', gain: 0.07, pan });
+        this.tone(1480, t + 0.3, 0.25, { type: 'triangle', gain: 0.18, pan });
+        break;
+      case 'shieldhit': // schild vangt de klap op: metalen "ting"
+        this.tone(1760, t, 0.5, { type: 'sine', endFreq: 1700, gain: 0.25 });
+        this.tone(2640, t, 0.35, { type: 'sine', gain: 0.1 });
+        this.noiseBurst(t, 0.08, { freq: 5000, q: 2, gain: 0.25 });
+        break;
+      case 'specialend': // special voorbij: kort piepje omlaag
+        this.tone(880, t, 0.12, { type: 'triangle', endFreq: 520, gain: 0.12 });
+        break;
       default:
         break;
     }

@@ -245,6 +245,31 @@ export function paintItem(ctx, type, cx, cy, s) {
       roundRect(ctx, -0.34, 0.2, 0.68, 0.14, 0.06);
       ctx.fill();
       break;
+    case 'special': {
+      // ?-blok: regenboogrand, donker midden en een dik vraagteken
+      const g = ctx.createLinearGradient(-0.42, -0.42, 0.42, 0.42);
+      ['#ff4d6d', '#ffb703', '#8ac926', '#1982c4', '#9b5de5'].forEach((c, i) => g.addColorStop(i / 4, c));
+      ctx.fillStyle = g;
+      roundRect(ctx, -0.42, -0.42, 0.84, 0.84, 0.14);
+      ctx.fill();
+      ctx.fillStyle = '#1b1f3a';
+      roundRect(ctx, -0.32, -0.32, 0.64, 0.64, 0.09);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      roundRect(ctx, -0.32, -0.32, 0.64, 0.22, 0.09);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#ffb703';
+      // Tekst op 100× schaal (sommige browsers tekenen piepkleine lettergroottes niet goed)
+      ctx.scale(0.01, 0.01);
+      ctx.lineWidth = 3.5;
+      ctx.font = '900 56px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeText('?', 0, 3);
+      ctx.fillText('?', 0, 3);
+      break;
+    }
     default:
       break;
   }

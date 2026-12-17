@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f1216" />
     <title>Snelweg Oversteken</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/style.css?v=47aaafe" />
+    <link rel="stylesheet" href="css/style.css?v=5dab449" />
     <script>
       // Startcontrole (bewust geen module en oude syntax): als het spel niet opstart, bijvoorbeeld
       // in een verouderde browser op een digibord, tonen we een duidelijke melding met de
@@ -38,7 +38,7 @@
         setTimeout(report, 8000);
       })();
     </script>
-    <script type="module" src="js/main.js?v=47aaafe"></script>
+    <script type="module" src="js/main.js?v=5dab449"></script>
   </head>
   <body>
     <div id="app">
@@ -73,6 +73,10 @@
         <canvas id="game3d" aria-label="Speelveld (3D)" hidden></canvas>
         <!-- Online race: 3, 2, 1, LOPEN! -->
         <div id="race-countdown" class="race-countdown" aria-hidden="true" hidden></div>
+        <!-- Specials (?-blok): wat er nu actief is, en de schermeffecten -->
+        <div id="fx-frost" class="fx-frost" aria-hidden="true" hidden></div>
+        <div id="fx-ink" class="fx-ink" aria-hidden="true" hidden></div>
+        <div id="special-badge" class="special-badge" aria-hidden="true" hidden></div>
         <div id="toast" aria-hidden="true" hidden>
           <p class="toast-title"></p>
           <p class="toast-text"></p>
@@ -99,7 +103,7 @@
       </div>
 
       <!-- Versie en pushtijd (bij het live zetten ingevuld door het deploy-script) -->
-      <div id="version" class="version" aria-hidden="true">versie 47aaafe · 17-12-2026 10:51</div>
+      <div id="version" class="version" aria-hidden="true">versie 5dab449 · 17-12-2026 11:05</div>
 
       <!-- Meldingen voor schermlezers (onzichtbaar) -->
       <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>

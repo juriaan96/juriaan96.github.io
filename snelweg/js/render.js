@@ -1,8 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=47aaafe';
-import { drawCharacter } from './character.js?v=47aaafe';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=47aaafe';
-import { laneShift } from './traffic.js?v=47aaafe';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=47aaafe';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=5dab449';
+import { drawCharacter } from './character.js?v=5dab449';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=5dab449';
+import { laneShift } from './traffic.js?v=5dab449';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=5dab449';
 
 const C = {
   grass: '#5a9443',
@@ -1580,9 +1580,13 @@ export class Renderer {
 
     // Knipperen na het (her)verschijnen
     if (!hit && p.flash > 0 && Math.floor(p.flash * 12) % 2 === 1) return;
+    // Special: spook (doorzichtig) en schild (bel om je heen)
+    const mine = p === game.player && game.specialsAllowed && !hit;
+    const ghost = mine && game.untouchable;
 
     ctx.save();
     ctx.translate(x, y);
+    if (ghost) ctx.globalAlpha = 0.4 + 0.15 * Math.sin((this.time || 0) * 10);
     if (hit) {
       const k = hit.k;
       if (hit.style === 'spin' && !this.reducedMotion) {
@@ -1614,6 +1618,17 @@ export class Renderer {
     }
     ctx.restore();
 
+    if (mine && game.shield) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(120, 200, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(160, 220, 255, 0.9)';
+      ctx.lineWidth = 0.05;
+      ctx.beginPath();
+      ctx.arc(x, y - hop - 0.08, 0.5 + 0.02 * Math.sin((this.time || 0) * 5), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
     if (badge >= 0 && !hit) this.drawBadge(x, y - hop, badge);
     if (hit) this.drawHitEffect(x, y, game, hit.k);
   }

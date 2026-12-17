@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=47aaafe';
-import { layoutFor } from './themes.js?v=47aaafe';
+} from './config.js?v=5dab449';
+import { layoutFor } from './themes.js?v=5dab449';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -53,12 +53,17 @@ const LANE_CHANGE_DELAY = [0.3, 1.1]; // s tussen twee pogingen (in hogere level
 export const SIGNAL_TIME = 1.2; // s knipperen voordat hij gaat
 export const SHIFT_TIME = 0.6; // s opschuiven naar de andere strook
 const SIGNAL_GIVE_UP = 1.5; // s extra wachten op ruimte (die achterligger maakt), daarna knipperlicht uit
+const CHAOS_EVERY = 0.12; // baanwisselchaos: zo vaak gaan er nieuwe knipperlichten aan
+const CHAOS_PER_TICK = 3;
+const CHAOS_SIGNAL_HEAD = 0.5; // s: zo veel korter knipperen tijdens de chaos (wel altijd even knipperen)
 const LANE_CHANGERS = ['car', 'van', 'motor', 'sport', 'f1']; // f1: inhalen op het circuit
 
 /**
  * Hoeveel rijen een voertuig dat van strook wisselt nog naast zijn (nieuwe) strook rijdt, voor
  * het tekenen: begint op het verschil met de oude strook en loopt vloeiend naar 0.
  */
+const SHIFT_HIT_HALF = 0.5; // strookwissel: tot een halve rij naast de nieuwe strook telt de oude strook
+
 export function laneShift(v) {
   if (!v.shift) return 0;
   const k = Math.min(1, v.shift.t / SHIFT_TIME);
@@ -117,6 +122,7 @@ export class Traffic {
     this.shifting = [];
     this.laneChangeIn = Infinity;
     this.speedFactor = 1; // rad van fortuin (zie reset); online race: verkeerssnelheid van het digibord
+    this.chaos = 0; // special "baanwisselchaos": nog zoveel s wisselt iedereen steeds van strook
     this.race = null; // online race: kaart, weer en wegwerkzaamheden van het digibord (zie racesettings.js)
   }
 
@@ -141,6 +147,7 @@ export class Traffic {
     }
     this.level = level;
     this.shifting = []; // voertuigen die nu van strook wisselen: { v, from }
+    this.chaos = 0;
     this.laneChangeIn = Infinity; // pas na de opwarmtijd (zie onderaan)
     // Rijstroken en fietspaden van dit wegtype (zie themes.js); zonder eigen indeling 3 + 3
     this.layout = layoutFor(this.params.theme);
@@ -328,7 +335,7 @@ export class Traffic {
         if (sig.t < SIGNAL_TIME) continue;
         const to = this.neighbourLane(lane, sig.side);
         // Invoegen mag iets krapper (60% van de minimumafstand); de achterligger remt daarna af
-        const at = to && !(this.jam && this.jam.stop) && v.skid === undefined ? this.roomIn(to, v, 0.6) : -1;
+        const at = to && !(this.jam && this.jam.stop) && v.skid === undefined ? this.roomIn(to, v, this.chaos > 0 ? 0.2 : 0.6) : -1;
         if (at >= 0) {
           lane.vehicles.splice(lane.vehicles.indexOf(v), 1);
           to.vehicles.splice(at, 0, v);
@@ -339,11 +346,16 @@ export class Traffic {
         }
       }
     }
-    // Af en toe begint er iemand te knipperen
+    // Af en toe begint er iemand te knipperen (baanwisselchaos: steeds, en bijna iedereen)
+    const chaos = this.chaos > 0;
+    if (chaos) {
+      this.chaos -= dt;
+      this.laneChangeIn = Math.min(this.laneChangeIn, CHAOS_EVERY);
+    }
     this.laneChangeIn -= dt;
     if (this.laneChangeIn > 0) return;
     // Hoe hoger het level, hoe vaker (tot 2× zo vaak vanaf level 12)
-    this.laneChangeIn = this.between(LANE_CHANGE_DELAY) / Math.min(2, 1 + Math.max(0, this.level - 2) * 0.1);
+    this.laneChangeIn = chaos ? CHAOS_EVERY : this.between(LANE_CHANGE_DELAY) / Math.min(2, 1 + Math.max(0, this.level - 2) * 0.1);
     const options = [];
     for (const lane of this.lanes) {
       for (const side of [-1, 1]) {
@@ -353,18 +365,29 @@ export class Traffic {
           // snelheid begint hij dus al te knipperen als hij net binnenkomt.
           const centre = v.x + v.length / 2;
           const later = centre + lane.dir * v.speed * (SIGNAL_TIME + SHIFT_TIME * 0.5);
-          if (centre < -3 || centre > COLS + 3 || later < 1.5 || later > COLS - 1.5) continue;
+          if (centre < -3 || centre > COLS + 3) continue;
+          if (chaos ? centre < -1 || centre > COLS + 1 : later < 1.5 || later > COLS - 1.5) continue;
           if (v.signal || v.shift || v.skid !== undefined) continue;
-          if (!LANE_CHANGERS.includes(v.type) || v.emergency || v.fixed) continue;
+          if ((!chaos && !LANE_CHANGERS.includes(v.type)) || v.emergency || v.fixed) continue;
           // Alleen knipperen als er nu al ruim plek is (anders knippert hij voor niets)
-          if (this.roomIn(this.neighbourLane(lane, side), v, 0.7, SIGNAL_TIME) < 0) continue;
+          if (this.roomIn(this.neighbourLane(lane, side), v, chaos ? 0.15 : 0.7, chaos ? 0 : SIGNAL_TIME) < 0) continue;
           options.push([v, side]);
         }
       }
     }
-    if (!options.length) return;
-    const [v, side] = options[Math.floor(this.rng() * options.length)];
-    v.signal = { side, t: 0 };
+    // Baanwisselchaos: een paar tegelijk
+    for (let n = chaos ? CHAOS_PER_TICK : 1; n > 0 && options.length; n--) {
+      const k = Math.floor(this.rng() * options.length);
+      const [v, side] = options[k];
+      v.signal = { side, t: chaos ? CHAOS_SIGNAL_HEAD : 0 }; // chaos: korter knipperen
+      // Niet nog een keer dezelfde (andere kant op) in deze ronde
+      for (let j = options.length - 1; j >= 0; j--) if (options[j][0] === v) options.splice(j, 1);
+    }
+  }
+
+  /** Kan er van strook gewisseld worden? (ergens twee rijstroken naast elkaar dezelfde kant op) */
+  canChaos() {
+    return this.lanes.some((lane) => this.neighbourLane(lane, -1) || this.neighbourLane(lane, 1));
   }
 
   // --- Hulpdiensten -----------------------------------------------------------------------
@@ -497,6 +520,7 @@ export class Traffic {
         if (v.skid === undefined) continue;
         v.skid -= dt;
         if (v.skid <= 0 && v.crashWith) this.impact(lane, v.crashWith, v);
+        else if (v.skid <= 0 && v.spinOut) this.spinOut(lane, v);
       }
     }
     // Wrakken: wegtollen, blijven liggen, wegslepen
@@ -556,6 +580,43 @@ export class Traffic {
     return true;
   }
 
+  /**
+   * Special "kettingbotsing": in elke rijstrook botsen (tot) twee paren in beeld op elkaar,
+   * ook als er al wrakken liggen. Geeft het aantal botsingen terug.
+   */
+  pileUp() {
+    let n = 0;
+    const free = (v) => !v.emergency && !v.fixed && v.skid === undefined && !v.shift;
+    const inView = (v) => v.x + v.length / 2 > 0.5 && v.x + v.length / 2 < COLS - 0.5;
+    for (const lane of this.lanes) {
+      if (lane.kind !== 'road') continue;
+      const vs = lane.vehicles;
+      let inLane = 0;
+      for (let i = 0; i < vs.length && inLane < 2; i++) {
+        const a = vs[i];
+        const b = vs[i + 1];
+        if (!free(a) || !inView(a)) continue;
+        a.signal = null;
+        if (b && free(b) && gapBetween(lane.dir, a, b) < 7) {
+          // Kop-staart: de voorste remt, de achterste knalt erop
+          a.skid = SKID_TIME * (0.4 + this.rng() * 0.4);
+          b.skid = SKID_TIME * (0.8 + this.rng() * 0.4);
+          b.crashWith = a;
+          b.signal = null;
+          i += 1; // b doet al mee
+        } else {
+          // Niemand vlak achter hem: slipt in zijn eentje en tolt de weg op
+          a.skid = SKID_TIME * (0.5 + this.rng() * 0.5);
+          a.spinOut = true;
+        }
+        inLane += 1;
+        n += 1;
+      }
+    }
+    if (n) this.events.push({ type: 'skid', x: COLS / 2, row: this.layout.median });
+    return n;
+  }
+
   /** De klap: beide voertuigen worden wrakken die alle kanten op tollen. */
   impact(lane, a, b) {
     lane.vehicles = lane.vehicles.filter((v) => v !== a && v !== b);
@@ -578,6 +639,25 @@ export class Traffic {
     // Even later komt er een ambulance of politie langs
     this.nextEmergencyType = this.rng() < 0.5 ? 'ambulance' : 'police';
     if (!this.pendingEmergency) this.emergencyIn = Math.min(this.emergencyIn, 3);
+  }
+
+  /** Eén voertuig slipt en tolt in zijn eentje (kettingbotsing). */
+  spinOut(lane, v) {
+    lane.vehicles = lane.vehicles.filter((u) => u !== v);
+    const side = this.rng() < 0.5 ? -1 : 1;
+    this.wrecks.push({
+      v,
+      dir: lane.dir,
+      x: v.x + v.length / 2,
+      y: lane.row + 0.5,
+      vx: lane.dir * (v.speed * 0.5 + 0.8),
+      vy: side * (0.6 + this.rng() * 1.0),
+      rot: 0,
+      vr: (this.rng() < 0.5 ? -1 : 1) * (4 + this.rng() * 5),
+      phase: 'slide',
+      t: 0,
+    });
+    this.events.push({ type: 'crash', x: v.x + v.length / 2, row: lane.row });
   }
 
   /** Dichtstbijzijnde wrak vóór een voertuig in deze rijstrook (vrije ruimte), of Infinity. */
@@ -722,15 +802,18 @@ export class Traffic {
       const [hx, hy] = wreckExtent(w);
       if (Math.abs(w.y - (row + 0.5)) < hy + 0.2 && w.x - hx + 0.1 < xMax && w.x + hx - 0.1 > xMin) return w.v;
     }
-    // Een voertuig dat van strook wisselt, blokkeert tijdens het opschuiven ook nog de oude strook
+    // Een voertuig dat van strook wisselt, raakt je in de strook waar het op dat moment (zichtbaar)
+    // het meest in staat: eerst nog de oude, vanaf halverwege de nieuwe. Zo kan een auto die al van
+    // je strook af is, je niet meer raken (en een auto die er nog niet is ook niet).
     for (const s of this.shifting || []) {
-      if (s.from.row !== row || s.v.shift.t > SHIFT_TIME * 0.75) continue;
+      if (s.from.row !== row || Math.abs(laneShift(s.v)) < SHIFT_HIT_HALF) continue;
       const v = s.v;
       if (v.x + VEHICLE_HIT_INSET < xMax && v.x + v.length - VEHICLE_HIT_INSET > xMin) return v;
     }
     const lane = this.laneByRow.get(row);
     if (!lane) return null;
     for (const v of lane.vehicles) {
+      if (v.shift && Math.abs(laneShift(v)) >= SHIFT_HIT_HALF) continue; // nog vooral in de oude strook
       if (v.x + VEHICLE_HIT_INSET < xMax && v.x + v.length - VEHICLE_HIT_INSET > xMin) return v;
     }
     return null;

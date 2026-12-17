@@ -1,22 +1,22 @@
-import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=47aaafe';
-import { Renderer } from './render.js?v=47aaafe';
-import { Renderer3D } from './render3d.js?v=47aaafe';
-import { rowKinds, ITEMS } from './themes.js?v=47aaafe';
-import { BASES } from './character.js?v=47aaafe';
-import { Input } from './input.js?v=47aaafe';
-import { Gamepads } from './gamepad.js?v=47aaafe';
-import { RaceClient, detectRaceServer } from './race.js?v=47aaafe';
-import { drawQr } from './qr.js?v=47aaafe';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=47aaafe';
-import { ipToCode, codeToAddress } from './racecode.js?v=47aaafe';
-import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=47aaafe';
-import { cleanLook } from './character.js?v=47aaafe';
-import { createAvatar } from './character.js?v=47aaafe';
-import { Customizer, displayName } from './customizer.js?v=47aaafe';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=47aaafe';
-import { AudioEngine } from './audio.js?v=47aaafe';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE } from './config.js?v=47aaafe';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=47aaafe';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=5dab449';
+import { Renderer } from './render.js?v=5dab449';
+import { Renderer3D } from './render3d.js?v=5dab449';
+import { rowKinds, ITEMS } from './themes.js?v=5dab449';
+import { BASES } from './character.js?v=5dab449';
+import { Input } from './input.js?v=5dab449';
+import { Gamepads } from './gamepad.js?v=5dab449';
+import { RaceClient, detectRaceServer } from './race.js?v=5dab449';
+import { drawQr } from './qr.js?v=5dab449';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=5dab449';
+import { ipToCode, codeToAddress } from './racecode.js?v=5dab449';
+import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=5dab449';
+import { cleanLook } from './character.js?v=5dab449';
+import { createAvatar } from './character.js?v=5dab449';
+import { Customizer, displayName } from './customizer.js?v=5dab449';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=5dab449';
+import { AudioEngine } from './audio.js?v=5dab449';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE, SPECIALS } from './config.js?v=5dab449';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=5dab449';
 import {
   loadSettings,
   saveSettings,
@@ -28,7 +28,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=47aaafe';
+} from './storage.js?v=5dab449';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -148,6 +148,13 @@ function onGameEvent(type, data = {}) {
     vibrate([60, 40, 120]);
   }
   if (type === 'collect') onCollect(data);
+  if (type === 'special') onSpecial(data.special);
+  if (type === 'shieldhit') {
+    game.setMessage({ title: '🛡️ Schild!', text: 'Die aanrijding telt niet. Snel weg!', toast: true }, 1.4);
+    announce('Je schild ving de klap op. Je hebt geen hartje verloren.');
+    vibrate([40, 30, 40]);
+  }
+  if (type === 'specialend') announce('De special is voorbij.');
   if (type === 'nearmiss') {
     game.setMessage({ points: `+${data.points}`, title: 'Rakelings!', text: 'bijna geraakt', toast: true }, 1.0);
     announce(`Rakelings! ${data.points} punten.`);
@@ -192,6 +199,64 @@ function onGameEvent(type, data = {}) {
     }
     default:
       break;
+  }
+}
+
+/** ?-blok opgepakt: melden (de game voert de special zelf uit). */
+function onSpecial(sp) {
+  if (!sp) return;
+  setTimeout(() => audio.play(sp.good ? 'wheelgood' : 'wheelbad'), 320); // na het ratelen van het ?-blok
+  game.setMessage({ title: `${sp.icon} ${sp.name}`, text: sp.text, toast: true }, 2.2);
+  announce(`Special: ${sp.name} ${sp.text}.`);
+  vibrate(sp.good ? 30 : [60, 40, 60]);
+  if (sp.id === 'ink') splatInk();
+}
+
+/** Inktvis: een handvol zwarte vlekken op willekeurige plekken over het speelveld. */
+function splatInk() {
+  const el = $('fx-ink');
+  el.textContent = '';
+  el.classList.remove('fading');
+  for (let i = 0; i < 7; i++) {
+    const b = document.createElement('div');
+    b.className = 'blob';
+    const size = 13 + Math.random() * 13; // % van de breedte van het speelveld
+    b.style.width = `${size}%`;
+    b.style.height = `${size * 1.4}%`;
+    b.style.left = `${Math.random() * (100 - size)}%`;
+    b.style.top = `${Math.random() * 75}%`;
+    b.style.transform = `rotate(${Math.round(Math.random() * 360)}deg)`;
+    el.appendChild(b);
+  }
+}
+
+/** Badge linksboven (actieve special en schild) en de schermeffecten. */
+function syncSpecials() {
+  const playing = game.active && game.specialsAllowed;
+  const e = playing ? game.effect : null;
+  const sp = e ? SPECIALS.find((s) => s.id === e.id) : null;
+  const parts = [];
+  if (sp) parts.push(`${sp.icon} ${Math.ceil(e.t)}`);
+  if (playing && game.shield) parts.push('🛡️');
+  const text = parts.join('  ');
+  const badge = $('special-badge');
+  if (shown.special !== text) {
+    shown.special = text;
+    badge.hidden = !text;
+    badge.textContent = text;
+    badge.className = `special-badge${sp ? (sp.good ? ' good' : ' bad') : game.shield ? ' good' : ''}`;
+  }
+  const frost = !!(sp && sp.id === 'freeze');
+  if (shown.frost !== frost) $('fx-frost').hidden = !(shown.frost = frost);
+  const ink = $('fx-ink');
+  const inky = !!(sp && sp.id === 'ink');
+  if (inky) {
+    ink.hidden = false;
+    // Laatste halve seconde: vervagen
+    ink.classList.toggle('fading', e.t < 0.6);
+  } else if (!ink.hidden) {
+    ink.hidden = true;
+    ink.textContent = '';
   }
 }
 
@@ -2252,6 +2317,7 @@ function syncDuelHud() {
 }
 
 function syncHud() {
+  syncSpecials();
   if (shown.level !== game.level) hud.level.textContent = shown.level = game.level;
   if (game.mode === 'duel') syncDuelHud();
   $('hud-duel').hidden = game.mode !== 'duel';

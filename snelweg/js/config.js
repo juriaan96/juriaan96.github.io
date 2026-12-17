@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=47aaafe';
+import { themeIdFor } from './themes.js?v=5dab449';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -288,6 +288,33 @@ export function wheelSegment(seg, k = 1) {
   out.short = faster ? `+${pct}% snel` : `−${pct}% traag`;
   out.text = `Het verkeer rijdt ${WHEEL_SPEED_LEVELS} levels lang ${pct}% ${faster ? 'sneller' : 'langzamer'}${faster ? '…' : '!'}`;
   return out;
+}
+
+// Specials: een ?-blok op de weg (gewoon spel en extra pauze verdienen, vanaf level 2). Erop
+// stappen geeft meteen een willekeurige special, goed of slecht. time = seconden, scale = snelheid
+// van het verkeer (0 = stil), weight = hoe vaak hij valt.
+export const SPECIAL_FROM_LEVEL = 2;
+export const SPECIAL_CHANCE = 0.6; // kans per level op een ?-blok
+export const SPECIALS = [
+  { id: 'freeze', icon: '❄️', name: 'Bevriezen!', text: 'Al het verkeer staat 4 tellen stil', good: true, time: 4, scale: 0, weight: 3 },
+  { id: 'slow', icon: '🐌', name: 'Slowmotion!', text: 'Het verkeer rijdt 6 tellen half zo snel', good: true, time: 6, scale: 0.5, weight: 3 },
+  { id: 'shield', icon: '🛡️', name: 'Schild!', text: 'De volgende aanrijding kost geen hartje', good: true, weight: 3 },
+  { id: 'ghost', icon: '👻', name: 'Spook!', text: 'Je loopt 4 tellen dwars door het verkeer', good: true, time: 4, weight: 2 },
+  { id: 'pileup', icon: '💥', name: 'Kettingbotsing!', text: 'Overal botst het verkeer op elkaar', good: false, weight: 2 },
+  { id: 'ink', icon: '🦑', name: 'Inktvis!', text: 'Inktvlekken op je scherm', good: false, time: 4, weight: 2 },
+  { id: 'turbo', icon: '🚀', name: 'Turbo!', text: 'Het verkeer rijdt 6 tellen veel sneller', good: false, time: 6, scale: 1.6, weight: 2 },
+  { id: 'chaos', icon: '🔀', name: 'Baanwisselchaos!', text: 'Alle auto’s wisselen 6 tellen lang van rijstrook', good: false, time: 6, weight: 2 },
+];
+
+/** Willekeurige special (gewogen). skip: ids die nu niet kunnen (bijv. chaos op een weg met 1 strook per richting). */
+export function pickSpecial(rng = Math.random, skip = []) {
+  const list = SPECIALS.filter((s) => skip.indexOf(s.id) < 0);
+  let r = rng() * list.reduce((sum, s) => sum + s.weight, 0);
+  for (const s of list) {
+    r -= s.weight;
+    if (r < 0) return s;
+  }
+  return list[list.length - 1];
 }
 
 /** Verdiende minuten extra pauze bij een totaal aantal punten. */
