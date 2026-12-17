@@ -22,10 +22,10 @@ import {
   pickSpecial,
   levelParams,
   newRunSeed,
-} from './config.js?v=5dab449';
-import { Traffic } from './traffic.js?v=5dab449';
-import { THEMES, pickPlace } from './themes.js?v=5dab449';
-import { Player } from './player.js?v=5dab449';
+} from './config.js?v=4ef5228';
+import { Traffic } from './traffic.js?v=4ef5228';
+import { THEMES, pickPlace } from './themes.js?v=4ef5228';
+import { Player } from './player.js?v=4ef5228';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -40,7 +40,7 @@ const DUEL_HIT_PAUSE = 1.0; // samen spelen: zo lang ligt een geraakte speler pl
 const DUEL_WIN_PAUSE = 1.8; // feestje voordat het winnaarsscherm komt
 const DUEL_START_COLS = [3, 9];
 // Zware voertuigen drukken je plat; lichte laten je wegtollen
-const HEAVY = ['truck', 'van', 'fire', 'ambulance', 'tractor', 'blade', 'werkwagen', 'pijlwagen'];
+const HEAVY = ['ram', 'truck', 'van', 'fire', 'ambulance', 'tractor', 'blade', 'werkwagen', 'pijlwagen'];
 // Rakelings: een rijdend voertuig in jouw strook komt binnen NEAR_MISS_GAP vakje van je af, en het
 // loopt goed af. De punten krijg je zodra het weer NEAR_MISS_CLEAR weg is of jij uit de strook bent.
 const NEAR_MISS_GAP = 0.3;
@@ -309,6 +309,7 @@ export class Game {
     if (this.speedLevels > 0) this.speedLevels -= 1;
     this.traffic.speedFactor = this.raceSettings ? this.raceSettings.speed || 1 : this.speedBoost;
     this.traffic.race = this.raceSettings;
+    this.traffic.ramAllowed = this.specialsAllowed; // Dodge RAM-rijder: gewoon spel en extra pauze verdienen
     this.traffic.reset(this.level, this.mode === 'duel' || this.mode === 'race' ? 'normal' : this.mode, freshGame);
     // Online race: iedereen dezelfde plaats op het bord (vorige plaats telt dan niet mee)
     this.place = this.mode === 'race' ? pickPlace(this.params.theme, '', this.traffic.rng) : pickPlace(this.params.theme, this.place);
@@ -615,6 +616,12 @@ export class Game {
     this.time += dt;
     // Noncha: tijdens de onthulling staat het verkeer stil, zodat je ziet wat je raakte.
     const frozen = this.state === 'hit' && this.mode === 'noncha';
+    // RAM-rijder: waar sta je? (hij geeft soms gas als je in zijn pad staat)
+    if (this.state === 'playing' && this.specialsAllowed && !this.untouchable) {
+      const t = this.traffic.target || (this.traffic.target = { row: 0, x: 0 });
+      t.row = this.player.row;
+      t.x = this.player.col + 0.5;
+    } else this.traffic.target = null;
     if (this.mode === 'race' && this.raceClock) this.stepRaceTraffic();
     else if (!frozen) {
       // Special: verkeer stil (bevriezen), langzamer of sneller

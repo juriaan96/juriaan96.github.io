@@ -16,12 +16,12 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=5dab449';
-import { drawCharacter } from './character.js?v=5dab449';
-import { PLAYER_COLORS, shade } from './render.js?v=5dab449';
-import { THEMES, rowKinds } from './themes.js?v=5dab449';
-import { laneShift } from './traffic.js?v=5dab449';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=5dab449';
+import { COLS, ROWS } from './config.js?v=4ef5228';
+import { drawCharacter } from './character.js?v=4ef5228';
+import { PLAYER_COLORS, shade } from './render.js?v=4ef5228';
+import { THEMES, rowKinds } from './themes.js?v=4ef5228';
+import { laneShift } from './traffic.js?v=4ef5228';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=4ef5228';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
@@ -1803,6 +1803,29 @@ export class Renderer3D {
         part(-L / 2 + 0.12, L / 2 - cab - 0.18, 0.6, 0.74, 0.812, color); // streep
         wheels([L / 2 - 0.35, -L / 2 + 1.3, -L / 2 + 0.75, -L / 2 + 0.35], 0.66, 0.2);
         lights(L / 2, -L / 2, 0.22, 0.32, 0.27);
+        break;
+      }
+      case 'ram': {
+        // Dodge RAM-rijder: hoge pick-up met laadbak, grote wielen, chromen grille en pushbar
+        const chrome = rgb('#c9ced6');
+        const dark = rgb('#1b1d21');
+        part(-L / 2, L / 2, 0.2, 0.52, 0.78, color); // onderkant
+        part(-L / 2 + 0.06, -0.12, 0.52, 0.54, 0.66, dark); // bodem laadbak
+        for (const sd of [-1, 1]) part(-L / 2, -0.12, 0.52, 0.72, 0.06, color, sd * 0.36); // zijwanden
+        part(-L / 2, -L / 2 + 0.06, 0.52, 0.72, 0.78, color); // klep
+        part(-0.12, 0.55, 0.52, 1.02, 0.74, color); // cabine
+        part(0.53, 0.567, 0.62, 0.96, 0.66, glass); // voorruit
+        part(-0.05, 0.47, 0.66, 0.96, 0.752, glass); // zijruiten
+        part(-0.135, -0.1, 0.66, 0.96, 0.6, glass); // achterruit
+        part(0.55, L / 2, 0.52, 0.64, 0.76, color); // motorkap
+        part(L / 2 - 0.01, L / 2 + 0.03, 0.24, 0.6, 0.62, chrome); // grille
+        part(L / 2 + 0.03, L / 2 + 0.09, 0.16, 0.52, 0.72, dark); // pushbar
+        wheels([L / 2 - 0.42, -L / 2 + 0.42], 0.8, 0.26);
+        lights(L / 2, -L / 2, 0.42, 0.52, 0.29);
+        if (v.ram && v.ram.boost > 0 && Math.floor(this.time * 12) % 2 === 0) {
+          // Vol gas: knipperende vlammetjes uit de uitlaat
+          this.glows.push([cx - f * (L / 2 + 0.15), 0.25, cz + 0.25]);
+        }
         break;
       }
       case 'van':

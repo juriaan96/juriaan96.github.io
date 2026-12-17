@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=5dab449';
+import { themeIdFor } from './themes.js?v=4ef5228';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -52,6 +52,8 @@ VEHICLE_TYPES.pijlwagen = { length: 1.6, speed: 1, colors: ['#ffc20e'] };
 VEHICLE_TYPES.blade = { length: 12, speed: 1, colors: ['#e5e7eb'] };
 VEHICLE_TYPES.begeleider = { length: 1.5, speed: 1, colors: ['#ffd60a'] };
 // Eindbaas: raceauto's op het circuit
+// Vijand: de Dodge RAM-rijder (grote pick-up die steeds van baan wisselt en zomaar gas geeft)
+VEHICLE_TYPES.ram = { length: 2.1, speed: 0.95, colors: ['#15171b', '#b91c1c', '#d9dde3', '#1e3a8a'] };
 VEHICLE_TYPES.f1 = { length: 1.6, speed: 1.15, colors: ['#dc2626', '#f97316', '#1d4ed8', '#16a34a', '#facc15', '#e5e7eb', '#111827', '#0ea5e9'] };
 export const TRANSPORT_CONVOY = ['begeleider', 'blade', 'begeleider'];
 

@@ -1,22 +1,22 @@
-import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=5dab449';
-import { Renderer } from './render.js?v=5dab449';
-import { Renderer3D } from './render3d.js?v=5dab449';
-import { rowKinds, ITEMS } from './themes.js?v=5dab449';
-import { BASES } from './character.js?v=5dab449';
-import { Input } from './input.js?v=5dab449';
-import { Gamepads } from './gamepad.js?v=5dab449';
-import { RaceClient, detectRaceServer } from './race.js?v=5dab449';
-import { drawQr } from './qr.js?v=5dab449';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=5dab449';
-import { ipToCode, codeToAddress } from './racecode.js?v=5dab449';
-import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=5dab449';
-import { cleanLook } from './character.js?v=5dab449';
-import { createAvatar } from './character.js?v=5dab449';
-import { Customizer, displayName } from './customizer.js?v=5dab449';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=5dab449';
-import { AudioEngine } from './audio.js?v=5dab449';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE, SPECIALS } from './config.js?v=5dab449';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=5dab449';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=4ef5228';
+import { Renderer } from './render.js?v=4ef5228';
+import { Renderer3D } from './render3d.js?v=4ef5228';
+import { rowKinds, ITEMS } from './themes.js?v=4ef5228';
+import { BASES } from './character.js?v=4ef5228';
+import { Input } from './input.js?v=4ef5228';
+import { Gamepads } from './gamepad.js?v=4ef5228';
+import { RaceClient, detectRaceServer } from './race.js?v=4ef5228';
+import { drawQr } from './qr.js?v=4ef5228';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=4ef5228';
+import { ipToCode, codeToAddress } from './racecode.js?v=4ef5228';
+import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=4ef5228';
+import { cleanLook } from './character.js?v=4ef5228';
+import { createAvatar } from './character.js?v=4ef5228';
+import { Customizer, displayName } from './customizer.js?v=4ef5228';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=4ef5228';
+import { AudioEngine } from './audio.js?v=4ef5228';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE, SPECIALS } from './config.js?v=4ef5228';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=4ef5228';
 import {
   loadSettings,
   saveSettings,
@@ -28,7 +28,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=5dab449';
+} from './storage.js?v=4ef5228';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -102,7 +102,7 @@ for (const type of ['pointerdown', 'keydown']) {
 
 // --- Geluid, trillen en meldingen bij spelgebeurtenissen ---------------------------
 
-const VEHICLE_NAMES = { car: 'een auto', van: 'een bestelbus', truck: 'een vrachtwagen', motor: 'een motor', sport: 'een sportwagen', fire: 'de brandweer', ambulance: 'een ambulance', police: 'de politie', tractor: 'een trekker', bike: 'een fietser', bakfiets: 'een bakfiets', scooter: 'een snorfiets', dsi: 'de DSI', policemotor: 'een politiemotor', werkwagen: 'een werkwagen', pijlwagen: 'een pijlwagen', blade: 'het exceptioneel transport', begeleider: 'een begeleidingsauto', f1: 'een raceauto' };
+const VEHICLE_NAMES = { car: 'een auto', van: 'een bestelbus', truck: 'een vrachtwagen', motor: 'een motor', sport: 'een sportwagen', fire: 'de brandweer', ambulance: 'een ambulance', police: 'de politie', tractor: 'een trekker', bike: 'een fietser', bakfiets: 'een bakfiets', scooter: 'een snorfiets', dsi: 'de DSI', policemotor: 'een politiemotor', werkwagen: 'een werkwagen', pijlwagen: 'een pijlwagen', blade: 'het exceptioneel transport', begeleider: 'een begeleidingsauto', f1: 'een raceauto', ram: 'de Dodge RAM-rijder' };
 /** Naam van een rij voor schermlezers; hangt af van het wegtype (fietspad, berm, rijstrook n). */
 function rowName(row) {
   const kinds = rowKinds(game.params.theme);
@@ -155,6 +155,10 @@ function onGameEvent(type, data = {}) {
     vibrate([40, 30, 40]);
   }
   if (type === 'specialend') announce('De special is voorbij.');
+  if (type === 'ram' && game.state === 'playing') {
+    game.setMessage({ title: '🛻 Dodge RAM-rijder!', text: 'Wisselt steeds van baan en geeft zomaar gas', toast: true }, 2.0);
+    announce('Pas op: de Dodge RAM-rijder! Hij wisselt steeds van baan en geeft zomaar gas.');
+  }
   if (type === 'nearmiss') {
     game.setMessage({ points: `+${data.points}`, title: 'Rakelings!', text: 'bijna geraakt', toast: true }, 1.0);
     announce(`Rakelings! ${data.points} punten.`);

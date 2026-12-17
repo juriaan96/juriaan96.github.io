@@ -1,8 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=5dab449';
-import { drawCharacter } from './character.js?v=5dab449';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=5dab449';
-import { laneShift } from './traffic.js?v=5dab449';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=5dab449';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=4ef5228';
+import { drawCharacter } from './character.js?v=4ef5228';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=4ef5228';
+import { laneShift } from './traffic.js?v=4ef5228';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=4ef5228';
 
 const C = {
   grass: '#5a9443',
@@ -850,6 +850,9 @@ export class Renderer {
       case 'truck':
         this.drawTruck(v, L);
         break;
+      case 'ram':
+        this.drawRam(v, L);
+        break;
       case 'van':
         this.drawCar(v, L, 0.72, true);
         break;
@@ -1474,6 +1477,47 @@ export class Renderer {
     ctx.fillStyle = C.taillight;
     ctx.fillRect(x0, y0 + 0.06, 0.05, 0.11);
     ctx.fillRect(x0, -y0 - 0.17, 0.05, 0.11);
+  }
+
+  /** Dodge RAM-rijder: brede pick-up met laadbak, chromen grille en een pushbar; rookt bij vol gas. */
+  drawRam(v, L) {
+    const ctx = this.ctx;
+    const h = 0.82;
+    const x0 = -L / 2;
+    const y0 = -h / 2;
+    if (v.ram && v.ram.boost > 0) {
+      // Vol gas: zwarte rookwolken uit de uitlaat
+      const t = this.time || 0;
+      for (let i = 0; i < 4; i++) {
+        const k = (t * 3 + i / 4) % 1;
+        ctx.fillStyle = `rgba(40, 40, 44, ${0.55 * (1 - k)})`;
+        ctx.beginPath();
+        ctx.arc(x0 - 0.15 - k * 0.9, 0.22 + (i % 2 ? 0.08 : -0.05) * k, 0.12 + k * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    fillRound(ctx, x0 + 0.06, y0 + 0.08, L, h, 0.12, C.shadow);
+    fillRound(ctx, x0, y0, L, h, 0.12, v.color);
+    // Laadbak (achter), donker van binnen
+    fillRound(ctx, x0 + 0.08, y0 + 0.1, 0.8, h - 0.2, 0.05, 'rgba(0,0,0,0.45)');
+    // Cabine: achterruit, dak, voorruit
+    fillRound(ctx, x0 + 0.95, y0 + 0.08, 0.12, h - 0.16, 0.04, C.glassRear);
+    fillRound(ctx, x0 + 1.1, y0 + 0.1, 0.42, h - 0.2, 0.06, 'rgba(255,255,255,0.12)');
+    fillRound(ctx, x0 + 1.54, y0 + 0.08, 0.18, h - 0.16, 0.05, C.glass);
+    // Motorkap met bobbel
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(x0 + 1.78, -0.12, L - 1.9, 0.24);
+    // Chromen grille en zwarte pushbar
+    ctx.fillStyle = '#c9ced6';
+    ctx.fillRect(L / 2 - 0.08, y0 + 0.14, 0.08, h - 0.28);
+    ctx.fillStyle = '#25282d';
+    ctx.fillRect(L / 2, y0 + 0.1, 0.07, h - 0.2);
+    ctx.fillStyle = C.headlight;
+    ctx.fillRect(L / 2 - 0.07, y0 + 0.05, 0.07, 0.13);
+    ctx.fillRect(L / 2 - 0.07, -y0 - 0.18, 0.07, 0.13);
+    ctx.fillStyle = C.taillight;
+    ctx.fillRect(x0, y0 + 0.05, 0.05, 0.13);
+    ctx.fillRect(x0, -y0 - 0.18, 0.05, 0.13);
   }
 
   drawTruck(v, L) {

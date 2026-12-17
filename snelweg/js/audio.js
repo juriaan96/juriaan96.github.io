@@ -292,6 +292,17 @@ export class AudioEngine {
         this.tone(2640, t, 0.35, { type: 'sine', gain: 0.1 });
         this.noiseBurst(t, 0.08, { freq: 5000, q: 2, gain: 0.25 });
         break;
+      case 'ram': // RAM-rijder komt eraan: zware toeter
+        this.tone(147, t, 0.35, { type: 'sawtooth', gain: 0.14, pan });
+        this.tone(185, t, 0.35, { type: 'sawtooth', gain: 0.1, pan });
+        this.tone(147, t + 0.45, 0.6, { type: 'sawtooth', gain: 0.14, pan });
+        this.tone(185, t + 0.45, 0.6, { type: 'sawtooth', gain: 0.1, pan });
+        break;
+      case 'ramrev': // vol gas: brullende V8
+        this.tone(70, t, 0.9, { type: 'sawtooth', endFreq: 210, gain: 0.2, pan });
+        this.tone(105, t, 0.9, { type: 'square', endFreq: 300, gain: 0.07, pan });
+        this.noiseBurst(t, 0.8, { freq: 300, endFreq: 900, q: 0.8, gain: 0.3, type: 'lowpass', pan });
+        break;
       case 'specialend': // special voorbij: kort piepje omlaag
         this.tone(880, t, 0.12, { type: 'triangle', endFreq: 520, gain: 0.12 });
         break;

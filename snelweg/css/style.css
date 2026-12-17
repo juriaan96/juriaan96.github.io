@@ -2175,7 +2175,6 @@ html.smartboard .settings input[type='checkbox'] {
   border: 2px solid #ff6b6b;
 }
 
-.fx-frost,
 .fx-ink {
   position: absolute;
   top: 0;
@@ -2185,11 +2184,59 @@ html.smartboard .settings input[type='checkbox'] {
   pointer-events: none;
 }
 
-/* Bevriezen: lichtblauwe ijsrand */
+/*
+ * Bevriezen: ijsrand van vier smalle stroken langs de randen. Geen laag over het hele scherm en
+ * geen box-shadow: die moeten op tragere apparaten (digibord) elk beeld opnieuw over het hele
+ * bewegende speelveld gemengd worden, en dan zakt de framerate in.
+ */
 .fx-frost {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 3;
-  background: rgba(170, 220, 255, 0.18);
-  box-shadow: inset 0 0 60px 18px rgba(200, 235, 255, 0.85);
+  pointer-events: none; /* zelf onzichtbaar: alleen de stroken worden getekend */
+}
+
+.fx-frost .edge {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(205, 236, 255, 0.7);
+}
+
+.fx-frost .edge.top,
+.fx-frost .edge.bottom {
+  left: 0;
+  right: 0;
+  height: 26px;
+}
+
+.fx-frost .edge.left,
+.fx-frost .edge.right {
+  top: 0;
+  bottom: 0;
+  width: 26px;
+}
+
+.fx-frost .edge.top {
+  top: 0;
+  background: linear-gradient(to bottom, rgba(225, 244, 255, 0.9), rgba(205, 236, 255, 0));
+}
+
+.fx-frost .edge.bottom {
+  bottom: 0;
+  background: linear-gradient(to top, rgba(225, 244, 255, 0.9), rgba(205, 236, 255, 0));
+}
+
+.fx-frost .edge.left {
+  left: 0;
+  background: linear-gradient(to right, rgba(225, 244, 255, 0.9), rgba(205, 236, 255, 0));
+}
+
+.fx-frost .edge.right {
+  right: 0;
+  background: linear-gradient(to left, rgba(225, 244, 255, 0.9), rgba(205, 236, 255, 0));
 }
 
 /* Inktvis: zwarte vlekken over het speelveld */

@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=5dab449';
-import { layoutFor } from './themes.js?v=5dab449';
+} from './config.js?v=4ef5228';
+import { layoutFor } from './themes.js?v=4ef5228';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -53,6 +53,22 @@ const LANE_CHANGE_DELAY = [0.3, 1.1]; // s tussen twee pogingen (in hogere level
 export const SIGNAL_TIME = 1.2; // s knipperen voordat hij gaat
 export const SHIFT_TIME = 0.6; // s opschuiven naar de andere strook
 const SIGNAL_GIVE_UP = 1.5; // s extra wachten op ruimte (die achterligger maakt), daarna knipperlicht uit
+// Dodge RAM-rijder: komt af en toe (vanaf RAM_FROM, alleen als de game het toestaat), wisselt
+// steeds van baan, varieert zijn snelheid en geeft soms vol gas als jij voor hem in zijn strook staat.
+const RAM_FROM = 3; // vanaf dit level
+const RAM_FIRST = [6, 14]; // s tot de eerste
+const RAM_DELAY = [16, 30]; // s tussen twee
+const RAM_PACE = [0.4, 1.3]; // s tussen twee snelheidswisselingen
+const RAM_SPEED = [0.5, 1.35]; // × zijn gewone snelheid
+const RAM_CHANGE = [0.1, 0.6]; // (telt ook door tijdens het opschuiven) // s tussen twee strookwissels
+const RAM_SIGNAL_HEAD = 0.95; // s korter knipperen (knippert dus maar ±0,25 s)
+const RAM_SHIFT_TIME = 0.35; // s opschuiven (gewone auto's: SHIFT_TIME)
+const RAM_BOOST = 2.3; // vol gas: × zijn gewone snelheid
+const RAM_BOOST_MAX = 13; // vakjes/s, nooit sneller
+const RAM_BOOST_TIME = [0.8, 1.6];
+const RAM_SPOT = 7; // vakjes: zo ver vooruit ziet hij jou staan
+const RAM_RAGE = 0.55; // kans per kwart seconde dat hij gas geeft als jij in zijn pad staat
+const RAM_TO_PLAYER = 0.4; // kans dat hij bij een strookwissel jouw kant op kiest
 const CHAOS_EVERY = 0.12; // baanwisselchaos: zo vaak gaan er nieuwe knipperlichten aan
 const CHAOS_PER_TICK = 3;
 const CHAOS_SIGNAL_HEAD = 0.5; // s: zo veel korter knipperen tijdens de chaos (wel altijd even knipperen)
@@ -66,7 +82,7 @@ const SHIFT_HIT_HALF = 0.5; // strookwissel: tot een halve rij naast de nieuwe s
 
 export function laneShift(v) {
   if (!v.shift) return 0;
-  const k = Math.min(1, v.shift.t / SHIFT_TIME);
+  const k = Math.min(1, v.shift.t / (v.shift.dur || SHIFT_TIME));
   return v.shift.dy * (1 - k * k * (3 - 2 * k));
 }
 
@@ -123,6 +139,9 @@ export class Traffic {
     this.laneChangeIn = Infinity;
     this.speedFactor = 1; // rad van fortuin (zie reset); online race: verkeerssnelheid van het digibord
     this.chaos = 0; // special "baanwisselchaos": nog zoveel s wisselt iedereen steeds van strook
+    this.ramAllowed = false; // Dodge RAM-rijder (game.js zet dit: gewoon spel en extra pauze verdienen)
+    this.ramIn = Infinity;
+    this.target = null; // waar de speler staat { row, x } (voor de RAM-rijder), of null
     this.race = null; // online race: kaart, weer en wegwerkzaamheden van het digibord (zie racesettings.js)
   }
 
@@ -148,6 +167,7 @@ export class Traffic {
     this.level = level;
     this.shifting = []; // voertuigen die nu van strook wisselen: { v, from }
     this.chaos = 0;
+    this.ramOnRoad = false;
     this.laneChangeIn = Infinity; // pas na de opwarmtijd (zie onderaan)
     // Rijstroken en fietspaden van dit wegtype (zie themes.js); zonder eigen indeling 3 + 3
     this.layout = layoutFor(this.params.theme);
@@ -163,6 +183,8 @@ export class Traffic {
     // Laat het verkeer alvast rijden zodat de weg meteen gevuld is (zonder hulpdiensten/ongelukken).
     const carry = this.emergencyIn;
     const carryCrash = this.crashIn;
+    const carryRam = this.ramIn;
+    this.ramIn = Infinity; // niet tijdens het opwarmen
     const wasPending = !!this.pendingEmergency; // was er al een onderweg? dan meteen weer
     this.emergencyIn = Infinity;
     this.crashIn = Infinity;
@@ -173,6 +195,10 @@ export class Traffic {
     else if (!freshGame && carry > 0 && carry < EMERGENCY_DELAY[1]) this.emergencyIn = carry;
     else this.emergencyIn = this.between(EMERGENCY_FIRST);
     this.crashIn = !freshGame && carryCrash > 0 && carryCrash < CRASH_DELAY[1] ? carryCrash : this.between(CRASH_FIRST);
+    // RAM-rijder: niet bij een eindbaas; de wachttijd loopt door over levels
+    if (this.ramAllowed && level >= RAM_FROM && !this.params.boss) {
+      this.ramIn = !freshGame && carryRam > 0 && carryRam < RAM_DELAY[1] ? carryRam : this.between(RAM_FIRST);
+    } else this.ramIn = Infinity;
     // Bijzondere levels: geen hulpdiensten bij een eindbaas, geen aanrijdingen bij file of eindbaas
     // (de wachttijd loopt na zo'n level gewoon verder)
     this.paused = { emergency: !!this.params.boss, crash: !!this.jam || !!this.params.boss };
@@ -248,6 +274,92 @@ export class Traffic {
     this.updateJam(dt);
     this.updateTransport(dt);
     this.updateLaneChanges(dt);
+    if (this.ramIn !== Infinity || this.ramOnRoad) this.updateRam(dt);
+  }
+
+  // --- Dodge RAM-rijder ---------------------------------------------------------------------
+
+  updateRam(dt) {
+    let ram = null;
+    let ramLane = null;
+    for (const lane of this.lanes) {
+      for (const v of lane.vehicles) {
+        if (v.ram) {
+          ram = v;
+          ramLane = lane;
+        }
+      }
+    }
+    this.ramOnRoad = !!ram;
+    if (!ram) {
+      this.ramIn -= dt;
+      if (this.ramIn > 0) return;
+      // Liefst in een strook met een buurstrook (dan kan hij heen en weer)
+      const roads = this.lanes.filter((l) => l.kind === 'road' && !l.hold);
+      const wide = roads.filter((l) => this.neighbourLane(l, -1) || this.neighbourLane(l, 1));
+      const pool = wide.length ? wide : roads;
+      if (!pool.length) {
+        this.ramIn = 5;
+        return;
+      }
+      const lane = pool[Math.floor(this.rng() * pool.length)];
+      const speed = this.params.baseSpeed * lane.speed * VEHICLE_TYPES.ram.speed;
+      lane.next = { type: 'ram', speed, gap: lane.next ? lane.next.gap : speed };
+      this.ramIn = this.between(RAM_DELAY);
+      return;
+    }
+    const r = ram.ram;
+    const centre = ram.x + ram.length / 2;
+    if (!r.seen && centre > 0 && centre < COLS) {
+      r.seen = true;
+      r.laneIn = Math.min(r.laneIn, 0.15); // in beeld: meteen beginnen met slingeren
+      this.events.push({ type: 'ram', x: centre, row: ramLane.row });
+    }
+    if (ram.skid !== undefined) return; // botst al (kettingbotsing)
+    // Snelheid: steeds anders, en soms vol gas
+    if (r.boost > 0) {
+      r.boost -= dt;
+      ram.desired = Math.min(RAM_BOOST_MAX, r.base * RAM_BOOST);
+    } else {
+      r.pace -= dt;
+      if (r.pace <= 0) {
+        r.pace = this.between(RAM_PACE);
+        ram.desired = r.base * this.between(RAM_SPEED);
+      }
+      // Sta jij in zijn pad (zijn strook, vóór hem)? Dan geeft hij misschien gas
+      const t = this.target;
+      r.look -= dt;
+      if (t && r.look <= 0) {
+        r.look = 0.25;
+        const ahead = ramLane.dir > 0 ? t.x - (ram.x + ram.length) : ram.x - t.x;
+        if (t.row === ramLane.row && ahead > -0.3 && ahead < RAM_SPOT && this.rng() < RAM_RAGE) {
+          r.boost = this.between(RAM_BOOST_TIME);
+          ram.desired = Math.min(RAM_BOOST_MAX, r.base * RAM_BOOST);
+          this.events.push({ type: 'ramrev', x: centre, row: ramLane.row });
+        }
+      }
+    }
+    // Steeds van baan wisselen (kort knipperen), alleen in beeld; soms expres naar jouw strook.
+    // Hangt hij achter een tragere voorligger, dan probeert hij meteen in te halen.
+    if (centre < 0.5 || centre > COLS - 0.5) return;
+    const i = ramLane.vehicles.indexOf(ram);
+    const leader = i > 0 ? ramLane.vehicles[i - 1] : null;
+    const stuck = leader && leader.speed < ram.desired - 0.3 && gapBetween(ramLane.dir, leader, ram) < 2.5;
+    r.laneIn -= stuck ? dt * 4 : dt;
+    if (r.laneIn > 0 || ram.signal || ram.shift) return;
+    const sides = [-1, 1].filter((side) => {
+      const to = this.neighbourLane(ramLane, side);
+      return to && this.roomIn(to, ram, 0.15) >= 0;
+    });
+    if (!sides.length) {
+      r.laneIn = 0.1;
+      return;
+    }
+    const t = this.target;
+    const toward = t ? Math.sign(t.row - ramLane.row) : 0;
+    const side = toward && sides.indexOf(toward) >= 0 && this.rng() < RAM_TO_PLAYER ? toward : sides[Math.floor(this.rng() * sides.length)];
+    ram.signal = { side, t: RAM_SIGNAL_HEAD };
+    r.laneIn = this.between(RAM_CHANGE);
   }
 
   // --- Van rijstrook wisselen ---------------------------------------------------------------
@@ -276,7 +388,8 @@ export class Traffic {
     const follower = vs[i];
     if (leader && gapBetween(to.dir, at(leader), me) < minGapTime * Math.max(v.speed, leader.speed) * factor + 0.3) return -1;
     if (follower && gapBetween(to.dir, me, at(follower)) < minGapTime * Math.max(v.speed, follower.speed) * factor + 0.3) return -1;
-    if (follower && (follower.emergency || follower.fixed)) return -1;
+    // Niet voor een hulpdienst of colonne invoegen (de RAM-rijder wel, als die ver genoeg achter is)
+    if (follower && (follower.emergency || follower.fixed) && !(v.ram && gapBetween(to.dir, me, at(follower)) > 3)) return -1;
     return i;
   }
 
@@ -321,7 +434,7 @@ export class Traffic {
     // Lopende wissels: opschuiven afmaken
     for (const s of this.shifting) s.v.shift.t += dt;
     this.shifting = this.shifting.filter((s) => {
-      if (s.v.shift.t < SHIFT_TIME) return true;
+      if (s.v.shift.t < (s.v.shift.dur || SHIFT_TIME)) return true;
       s.v.shift = null;
       s.v.signal = null;
       return false;
@@ -335,11 +448,11 @@ export class Traffic {
         if (sig.t < SIGNAL_TIME) continue;
         const to = this.neighbourLane(lane, sig.side);
         // Invoegen mag iets krapper (60% van de minimumafstand); de achterligger remt daarna af
-        const at = to && !(this.jam && this.jam.stop) && v.skid === undefined ? this.roomIn(to, v, this.chaos > 0 ? 0.2 : 0.6) : -1;
+        const at = to && !(this.jam && this.jam.stop) && v.skid === undefined ? this.roomIn(to, v, this.chaos > 0 || v.ram ? 0.2 : 0.6) : -1;
         if (at >= 0) {
           lane.vehicles.splice(lane.vehicles.indexOf(v), 1);
           to.vehicles.splice(at, 0, v);
-          v.shift = { dy: lane.row - to.row, t: 0 };
+          v.shift = { dy: lane.row - to.row, t: 0, dur: v.ram ? RAM_SHIFT_TIME : SHIFT_TIME };
           this.shifting.push({ v, from: lane });
         } else if (sig.t > SIGNAL_TIME + SIGNAL_GIVE_UP) {
           v.signal = null; // geen ruimte gevonden: knipperlicht uit
@@ -714,7 +827,7 @@ export class Traffic {
       }
       let target = v.desired;
       let tooClose = false;
-      const safe = minGapTime * v.desired;
+      const safe = minGapTime * v.desired * (v.ram ? 0.4 : 1); // de RAM-rijder kleeft
       if (i > 0) {
         const leader = vs[i - 1];
         const gap = gapBetween(lane.dir, leader, v);
@@ -739,7 +852,7 @@ export class Traffic {
       }
       // Spitsfile: iedereen op de rijbaan stopt (fietsers rijden gewoon door)
       if (this.jam && this.jam.stop && lane.kind === 'road') target = 0;
-      if (v.speed < target && !tooClose) v.speed = Math.min(target, v.speed + ACCEL * dt);
+      if (v.speed < target && !tooClose) v.speed = Math.min(target, v.speed + (v.ram ? ACCEL * 3 : ACCEL) * dt);
       else if (v.speed > target) v.speed = Math.max(target, v.speed - BRAKE * dt);
       v.x += lane.dir * v.speed * dt;
     }
@@ -766,6 +879,10 @@ export class Traffic {
       color: spec.colors[Math.floor(this.rng() * spec.colors.length)],
     };
     lane.vehicles.push(first);
+    if (type === 'ram') {
+      first.ram = { base: speed, pace: 0.3, boost: 0, look: 0, laneIn: this.between(RAM_CHANGE), seen: false };
+      this.ramOnRoad = true;
+    }
     if (spec.follow) {
       // Werkwagen met een pijlwagen er vlak achter: ze rijden samen (vaste snelheid)
       const f = VEHICLE_TYPES[spec.follow];
