@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=dfa16c8';
-import { layoutFor } from './themes.js?v=dfa16c8';
+} from './config.js?v=f0c2623';
+import { layoutFor } from './themes.js?v=f0c2623';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -169,7 +169,7 @@ export class Traffic {
    *   Anders lopen de wachttijden door vanaf het vorige level (een level duurt vaak korter).
    */
   reset(level, mode = 'normal', freshGame = true) {
-    this.params = levelParams(level, mode, this.race);
+    this.params = levelParams(level, mode, this.race, this.enemiesAllowed); // megasnelweg: alleen waar ook vijanden mogen
     if (freshGame) {
       // Nieuw spel: niets meenemen uit het vorige spel. Online race: anders loopt het verkeer
       // uit elkaar, want niet elk scherm rekende het vorige spel even lang door.
@@ -232,14 +232,16 @@ export class Traffic {
   closeLaneForWorks() {
     const roads = this.lanes.filter((l) => l.kind === 'road');
     if (roads.length < 2) return;
-    // Liever een buitenste strook (zoals bij echte wegwerkzaamheden)
-    const outer = roads.filter((l) => !roads.some((o) => o !== l && o.dir === l.dir && Math.abs(o.row - this.layout.median) > Math.abs(l.row - this.layout.median)));
+    // Liever een buitenste strook (zoals bij echte wegwerkzaamheden): rechts rijden, dus de strook
+    // het verst in de rijrichting-rechts (lane.dir) van zijn eigen rijbaan
+    const sameRoad = (a, b) => a.dir === b.dir && this.sameRoad(a, b.row);
+    const outer = roads.filter((l) => !roads.some((o) => o !== l && sameRoad(l, o) && (o.row - l.row) * l.dir > 0));
     const lane = outer[Math.floor(this.rng() * outer.length)];
+    for (const l of roads) if (l !== lane && sameRoad(l, lane)) l.speed *= 0.8;
     lane.kind = 'work';
     lane.speed = 0.3;
     lane.mix = { werkwagen: 1 };
     lane.gapScale = 4;
-    for (const l of roads) if (l !== lane && l.dir === lane.dir) l.speed *= 0.8;
   }
 
   /** Spitsfile: afwisselend rijden en stilstaan. */
@@ -1025,7 +1027,7 @@ export class Traffic {
     // Op het gras (startberm, middenberm, overkant) ben je veilig: een uitstekend wrak van een
     // aanrijding op de weg ernaast kan je daar niet raken.
     const kind = this.layout && this.layout.kinds ? this.layout.kinds[row] : '';
-    const onGrass = kind === 'start' || kind === 'finish' || kind === 'median' || kind === 'verge';
+    const onGrass = kind === 'start' || kind === 'finish' || kind === 'median' || kind === 'verge' || kind === 'checkpoint';
     for (const w of onGrass ? [] : this.wrecks) {
       if (w.phase === 'fade') continue;
       const [hx, hy] = wreckExtent(w);

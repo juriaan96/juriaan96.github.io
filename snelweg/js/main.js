@@ -1,22 +1,22 @@
-import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=dfa16c8';
-import { Renderer } from './render.js?v=dfa16c8';
-import { Renderer3D } from './render3d.js?v=dfa16c8';
-import { rowKinds, ITEMS } from './themes.js?v=dfa16c8';
-import { BASES } from './character.js?v=dfa16c8';
-import { Input } from './input.js?v=dfa16c8';
-import { Gamepads } from './gamepad.js?v=dfa16c8';
-import { RaceClient, detectRaceServer } from './race.js?v=dfa16c8';
-import { drawQr } from './qr.js?v=dfa16c8';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=dfa16c8';
-import { ipToCode, codeToAddress } from './racecode.js?v=dfa16c8';
-import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=dfa16c8';
-import { cleanLook } from './character.js?v=dfa16c8';
-import { createAvatar } from './character.js?v=dfa16c8';
-import { Customizer, displayName } from './customizer.js?v=dfa16c8';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=dfa16c8';
-import { AudioEngine } from './audio.js?v=dfa16c8';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE, SPECIALS } from './config.js?v=dfa16c8';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=dfa16c8';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=f0c2623';
+import { Renderer } from './render.js?v=f0c2623';
+import { Renderer3D } from './render3d.js?v=f0c2623';
+import { rowKinds, ITEMS } from './themes.js?v=f0c2623';
+import { BASES } from './character.js?v=f0c2623';
+import { Input } from './input.js?v=f0c2623';
+import { Gamepads } from './gamepad.js?v=f0c2623';
+import { RaceClient, detectRaceServer } from './race.js?v=f0c2623';
+import { drawQr } from './qr.js?v=f0c2623';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=f0c2623';
+import { ipToCode, codeToAddress } from './racecode.js?v=f0c2623';
+import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=f0c2623';
+import { cleanLook } from './character.js?v=f0c2623';
+import { createAvatar } from './character.js?v=f0c2623';
+import { Customizer, displayName } from './customizer.js?v=f0c2623';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=f0c2623';
+import { AudioEngine } from './audio.js?v=f0c2623';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE, SPECIALS } from './config.js?v=f0c2623';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=f0c2623';
 import {
   loadSettings,
   saveSettings,
@@ -28,7 +28,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=dfa16c8';
+} from './storage.js?v=f0c2623';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -112,7 +112,7 @@ const VEHICLE_NAMES = { car: 'een auto', van: 'een bestelbus', truck: 'een vrach
 /** Naam van een rij voor schermlezers; hangt af van het wegtype (fietspad, berm, rijstrook n). */
 function rowName(row) {
   const kinds = rowKinds(game.params.theme);
-  const fixed = { finish: 'de overkant', start: 'de startberm', median: 'de middenberm', bike: 'het fietspad', verge: 'de berm' };
+  const fixed = { finish: 'de overkant', start: 'de startberm', median: 'de middenberm', bike: 'het fietspad', verge: 'de berm', checkpoint: 'het checkpoint' };
   if (fixed[kinds[row]]) return fixed[kinds[row]];
   // Rijstroken genummerd vanaf de startkant
   const roads = [];
@@ -203,6 +203,10 @@ function onGameEvent(type, data = {}) {
       break;
     case 'median':
       announce('Middenberm.');
+      break;
+    case 'checkpoint':
+      game.setMessage({ title: `🏁 Checkpoint ${data.number}!`, text: 'Word je geraakt, dan begin je hier weer', toast: true }, 1.8);
+      announce(`Checkpoint ${data.number}. Word je geraakt, dan begin je hier weer.`);
       break;
     case 'finish':
       announce(`Overgestoken! Plus ${data.bonus} punten.`);

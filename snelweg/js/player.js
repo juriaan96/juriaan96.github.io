@@ -1,5 +1,5 @@
-import { COLS, ROWS, ROW_START, STEP_COOLDOWN, HOP_TIME, PLAYER_HALF_WIDTH } from './config.js?v=dfa16c8';
-import { DEFAULT_LOOK } from './character.js?v=dfa16c8';
+import { COLS, ROWS, ROW_START, STEP_COOLDOWN, HOP_TIME, PLAYER_HALF_WIDTH } from './config.js?v=f0c2623';
+import { DEFAULT_LOOK } from './character.js?v=f0c2623';
 
 export class Player {
   constructor() {
@@ -12,10 +12,13 @@ export class Player {
     this.reset();
   }
 
-  /** Terug naar de startberm (in "Samen spelen" heeft elke speler een eigen startkolom). */
-  reset() {
+  /**
+   * Terug naar de startberm (in "Samen spelen" heeft elke speler een eigen startkolom), of naar
+   * rij `row` (checkpoint op een megasnelweg).
+   */
+  reset(row = this.startRow) {
     this.col = this.startCol;
-    this.row = this.startRow;
+    this.row = row;
     // Aanrijding per speler (alleen gebruikt in "Samen spelen")
     this.hitTimer = 0;
     this.hitDuration = 1;

@@ -22,10 +22,10 @@ import {
   pickSpecial,
   levelParams,
   newRunSeed,
-} from './config.js?v=dfa16c8';
-import { Traffic } from './traffic.js?v=dfa16c8';
-import { THEMES, pickPlace } from './themes.js?v=dfa16c8';
-import { Player } from './player.js?v=dfa16c8';
+} from './config.js?v=f0c2623';
+import { Traffic } from './traffic.js?v=f0c2623';
+import { THEMES, pickPlace } from './themes.js?v=f0c2623';
+import { Player } from './player.js?v=f0c2623';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -328,6 +328,7 @@ export class Game {
     this.winner = -1;
     this.nearMisses = new Map(); // voertuig -> rijstrook: bijna geraakt, nog niet afgerekend
     this.furthestRow = this.layout.start;
+    this.checkpointRow = this.layout.start; // megasnelweg: hier begin je na een aanrijding
     this.crossTime = 0;
     this.glimpseClock = 0;
     this.moves = [];
@@ -699,7 +700,12 @@ export class Game {
       const [dx, dy] = this.moves.shift();
       if (this.player.tryMove(dx, dy)) {
         const row = this.player.row;
-        if (row === this.layout.median) this.onEvent('median');
+        const kind = this.layout.kinds[row];
+        if (kind === 'checkpoint' && row < this.checkpointRow) {
+          // Megasnelweg: nieuw checkpoint gehaald (na een aanrijding begin je hier)
+          this.checkpointRow = row;
+          this.onEvent('checkpoint', { number: this.layout.checkpoints.length - this.layout.checkpoints.indexOf(row) });
+        } else if (kind === 'median' || kind === 'checkpoint') this.onEvent('median');
         else if (row === this.layout.start && dy > 0) this.onEvent('start');
         else if (row !== ROW_FINISH) this.onEvent('step');
         this.pickUp(this.player);
@@ -852,7 +858,7 @@ export class Game {
       this.gameOver();
       return;
     }
-    this.player.reset();
+    this.player.reset(this.checkpointRow);
     this.state = 'playing';
   }
 

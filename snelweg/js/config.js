@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=dfa16c8';
+import { themeIdFor } from './themes.js?v=f0c2623';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -92,9 +92,14 @@ const ROAD_THEMES = ['nl100', 'fr110', 'ch120', 'nl130', 'de'];
 // Amerikaanse freeways (4 + 4 en 5 + 5 rijstroken): in de gewone modus pas vanaf US_FROM
 const US_THEMES = ['usaz', 'ustx', 'usla'];
 const US_FROM = 11;
+// Megasnelwegen (meerdere snelwegen naast elkaar, met checkpoints; het beeld scrolt mee): alleen
+// in de gewone modus en bij extra pauze verdienen, nooit bij een eindbaas
+const MEGA_FROM = { nlmega: 8, usmega: US_FROM };
+const MEGA_MODES = ['normal', 'pauze'];
+const MEGA_FALLBACK = { nlmega: 'nl130', usmega: 'usla' }; // waar de megaweg niet mag
 // Snelheid op het bord bij elke kaart (de Autobahn heeft geen limiet; zie AUTOBAHN_ABOVE).
 // Amerikaanse kaarten in mph (zie THEMES[...].mph).
-const THEME_LIMIT = { nl80: 80, be90: 90, nl100: 100, fr110: 110, ch120: 120, nl130: 130, usaz: 75, ustx: 75, usla: 65 };
+const THEME_LIMIT = { nl80: 80, be90: 90, nl100: 100, fr110: 110, ch120: 120, nl130: 130, usaz: 75, ustx: 75, usla: 65, nlmega: 100, usmega: 65 };
 const INTRO_LEVELS = 6;
 export const RANDOM_FROM = 3; // vanaf dit level kan er weer of een gebeurtenis zijn
 // Extra pauze verdienen: het aantal rijstroken groeit mee met de moeilijkheid.
@@ -103,7 +108,8 @@ export const PAUZE_TIERS = [
   [1, ['nl100', 'fr110', 'ch120']],
   [3, ['nl130', 'de']],
   [5, ['usaz', 'ustx']],
-  [8, ['usla']],
+  [8, ['usla', 'nlmega']],
+  [11, ['usla', 'nlmega', 'usmega']],
 ];
 const PAUZE_RANDOM_FROM = 2; // weer en wegwerkzaamheden al vanaf level 2
 
@@ -129,7 +135,8 @@ export function themeForLevel(level, boss = bossFor(level), mode = 'normal') {
   const memo = themeMemo.get(key);
   if (memo) return memo;
   let options = level >= US_FROM ? ROAD_THEMES.concat(US_THEMES) : ROAD_THEMES;
-  if (mode === 'pauze') options = pauzeOptions(level);
+  if (MEGA_MODES.indexOf(mode) >= 0 && !boss) options = options.concat(Object.keys(MEGA_FROM).filter((id) => level >= MEGA_FROM[id]));
+  if (mode === 'pauze') options = pauzeOptions(level).filter((id) => !boss || !MEGA_FROM[id]);
   // Vergelijk met de kaart die het vorige level écht had (dus na diens eigen correctie)
   const prev = level > 1 ? themeForLevel(level - 1, bossFor(level - 1), mode) : '';
   let i = Math.floor(levelRng(level, 1)() * options.length);
@@ -193,7 +200,7 @@ export const LANES = [
  *   de volgende op een vast punt. minGapTime is de gegarandeerde ondergrens: zo lang is een
  *   vakje in elke rijstrook minstens vrij, ook in de hoogste levels.
  */
-export function levelParams(level, mode = 'normal', race = null) {
+export function levelParams(level, mode = 'normal', race = null, mega = true) {
   if (mode === 'noncha') {
     // Blind oversteken: rustiger verkeer, ruimere gaten (minstens 1,4 s, standaard 2 s) en
     // de moeilijkheid stijgt maar half zo snel per level.
@@ -203,7 +210,7 @@ export function levelParams(level, mode = 'normal', race = null) {
       minGapTime: Math.max(2.0 - 0.06 * n, 1.4),
       maxGapTime: Math.max(4.2 - 0.2 * n, 2.6),
       speedLimit: 70 + 10 * level,
-    });
+    }, 'normal', null, false);
   }
   if (mode === 'pauze') {
     // Extra pauze verdienen: begint al pittig (ongeveer zoals level 4 in de gewone modus) en de
@@ -217,7 +224,7 @@ export function levelParams(level, mode = 'normal', race = null) {
       minGapTime: minGap,
       maxGapTime: Math.max(2.2 - 0.12 * n, minGap + 0.3),
       speedLimit: 70 + 10 * level,
-    }, mode);
+    }, mode, null, mega);
   }
   const n = Math.max(0, level - 1);
   return withAutobahn(level, {
@@ -225,7 +232,7 @@ export function levelParams(level, mode = 'normal', race = null) {
     minGapTime: Math.max(1.3 - 0.05 * n, 0.6),
     maxGapTime: Math.max(3.0 - 0.15 * n, Math.max(1.3 - 0.05 * n, 0.6) + 0.4),
     speedLimit: 70 + 10 * level, // getoond op het matrixbord
-  }, 'normal', race);
+  }, 'normal', race, mega);
 }
 
 /**
@@ -233,12 +240,13 @@ export function levelParams(level, mode = 'normal', race = null) {
  * racesettings.js): kaart, weer en wegwerkzaamheden liggen dan vast, en geen eindbaas (behalve
  * op het circuit, dat heeft zijn eigen verkeer).
  */
-function withAutobahn(level, params, mode = 'normal', race = null) {
+function withAutobahn(level, params, mode = 'normal', race = null, mega = true) {
   // theme: soort weg (zie themes.js); bij de eindbaas "circuit" een racecircuit
   const extras = race
     ? { boss: race.map === 'circuit' ? 'circuit' : '', weather: race.weather || 'clear', event: race.works ? 'works' : '' }
     : levelExtras(level, mode);
-  const theme = race ? race.map : themeForLevel(level, extras.boss, mode);
+  let theme = race ? race.map : themeForLevel(level, extras.boss, mode);
+  if (!mega && MEGA_FALLBACK[theme]) theme = MEGA_FALLBACK[theme]; // duel, noncha: geen megasnelweg
   // Het bord toont de limiet van de kaart; de moeilijkheid (snelheid) komt van het level.
   // Autobahn: altijd boven AUTOBAHN_ABOVE (geen limiet).
   let speedLimit = params.speedLimit;

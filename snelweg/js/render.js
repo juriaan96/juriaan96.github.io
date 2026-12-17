@@ -1,8 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=dfa16c8';
-import { drawCharacter } from './character.js?v=dfa16c8';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=dfa16c8';
-import { laneShift } from './traffic.js?v=dfa16c8';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=dfa16c8';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=f0c2623';
+import { drawCharacter } from './character.js?v=f0c2623';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=f0c2623';
+import { laneShift } from './traffic.js?v=f0c2623';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=f0c2623';
 
 const C = {
   grass: '#5a9443',
@@ -73,6 +73,13 @@ export const PLAYER_COLORS = ['#2563eb', '#ea580c'];
 
 const easeOut = (t) => 1 - (1 - t) * (1 - t);
 const lerp = (a, b, t) => a + (b - a) * t;
+const VIEW_ROWS = 13; // megasnelweg: zoveel rijen in beeld (zoals de breedste gewone weg)
+
+/** Rijen van de middenbermen (een megasnelweg heeft er meer). */
+function medianRows(layout) {
+  if (layout.medians && layout.medians.length) return layout.medians;
+  return layout.median >= 0 ? [layout.median] : [];
+}
 
 /** Tekent het speelveld. Alles in grid-eenheden via een schaal-transform. */
 export class Renderer {
@@ -89,16 +96,18 @@ export class Renderer {
 
   resize(availW, availH) {
     this.avail = [availW, availH];
-    const rows = this.rows;
+    const rows = this.viewRows;
     const tilePx = Math.max(10, Math.floor(Math.min(availW / COLS, availH / rows)));
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const w = Math.round(tilePx * COLS * dpr);
     const h = Math.round(tilePx * rows * dpr);
     this.canvas.style.width = `${tilePx * COLS}px`;
     this.canvas.style.height = `${tilePx * rows}px`;
-    if (w === this.canvas.width && h === this.canvas.height) return;
+    const bgH = Math.round(tilePx * this.rows * dpr); // megasnelweg: de hele weg, het beeld scrolt erover
+    if (w === this.canvas.width && h === this.canvas.height && bgH === this.bg.height) return;
     this.canvas.width = this.bg.width = w;
-    this.canvas.height = this.bg.height = h;
+    this.canvas.height = h;
+    this.bg.height = bgH;
     this.scale = tilePx * dpr;
     this.drawBackground(this.bg.getContext('2d'));
   }
@@ -108,13 +117,43 @@ export class Renderer {
     return this.themeId ? layoutFor(this.themeId).rows : ROWS;
   }
 
+  /** Zoveel rijen zijn er in beeld: alles, behalve op een megasnelweg (dan scrolt het beeld mee). */
+  get viewRows() {
+    const layout = this.themeId ? layoutFor(this.themeId) : null;
+    return layout && layout.scroll ? Math.min(layout.rows, VIEW_ROWS) : this.rows;
+  }
+
+  /**
+   * Camera (bovenste rij in beeld) op een megasnelweg: volgt de speler vloeiend, met wat meer
+   * ruimte vóór je (boven) dan achter je. Bij een nieuw level meteen onderaan.
+   */
+  updateCamera(game, dt) {
+    const view = this.viewRows;
+    const max = this.rows - view;
+    if (max <= 0) {
+      this.cam = 0;
+      return;
+    }
+    const p = game.player;
+    const k = p.moveT < 1 ? p.moveT * p.moveT * (3 - 2 * p.moveT) : 1;
+    const y = p.fromRow + (p.row - p.fromRow) * k; // waar het poppetje nu getekend wordt
+    const want = Math.max(0, Math.min(max, y + 0.5 - view * 0.62));
+    const key = `${game.level}:${this.themeId}`;
+    if (this.camKey !== key || this.cam === undefined) {
+      this.camKey = key;
+      this.cam = want;
+    } else {
+      this.cam += (want - this.cam) * Math.min(1, dt * 5);
+    }
+  }
+
   /** Bij een ander wegtype: opnieuw schalen (ander aantal rijen) en de achtergrond tekenen. */
   syncBackground(game) {
     const id = game.params.theme;
     if (id === this.themeId) return;
-    const before = this.rows;
+    const before = [this.rows, this.viewRows];
     this.themeId = id;
-    if (this.rows !== before && this.avail) {
+    if (this.avail && (this.rows !== before[0] || this.viewRows !== before[1])) {
       this.canvas.width = 0; // forceer opnieuw schalen
       this.resize(this.avail[0], this.avail[1]);
     } else {
@@ -126,7 +165,7 @@ export class Renderer {
   screenToGrid(clientX, clientY) {
     const r = this.canvas.getBoundingClientRect();
     if (!r.width || !r.height) return null;
-    return { gx: ((clientX - r.left) / r.width) * COLS, gy: ((clientY - r.top) / r.height) * this.rows };
+    return { gx: ((clientX - r.left) / r.width) * COLS, gy: ((clientY - r.top) / r.height) * this.viewRows + (this.cam || 0) };
   }
 
   // --- Statische achtergrond (één keer per resize) -------------------------
@@ -214,56 +253,57 @@ export class Renderer {
       if (below === 'road') for (let x = 0.3; x < COLS; x += 2.2) ctx.fillRect(x, row + 1 - 0.03, 1.1, 0.06);
     }
 
-    // 3. Middenberm
-    const m = kinds.indexOf('median');
-    if (t.median === 'green') {
-      // Nederland: groene middenmarkering tussen twee witte lijnen
-      ctx.fillStyle = '#3f8a4e';
-      ctx.fillRect(0, m + 0.28, COLS, 0.44);
-      ctx.fillStyle = C.line;
-      ctx.fillRect(0, m + 0.22, COLS, 0.06);
-      ctx.fillRect(0, m + 0.72, COLS, 0.06);
-    } else if (t.median === 'pitwall') {
-      // Circuit: muur langs de pitstraat, met een hek erop
-      ctx.fillStyle = C.shadow;
-      ctx.fillRect(0, m + 0.62, COLS, 0.08);
-      ctx.fillStyle = '#d4d4cf';
-      ctx.fillRect(0, m + 0.32, COLS, 0.3);
-      ctx.fillStyle = '#8f949b';
-      for (let x = 0; x < COLS; x += 0.4) ctx.fillRect(x, m + 0.3, 0.03, 0.34);
-      ctx.fillStyle = '#d62828';
-      ctx.fillRect(0, m + 0.44, COLS, 0.05);
-    } else if (t.median === 'double') {
-      // België: dubbele doorgetrokken streep
-      ctx.fillStyle = C.line;
-      ctx.fillRect(0, m + 0.4, COLS, 0.06);
-      ctx.fillRect(0, m + 0.54, COLS, 0.06);
-    } else if (t.median === 'concrete') {
-      // Betonnen barrier
-      ctx.fillStyle = C.shadow;
-      ctx.fillRect(0, m + 0.6, COLS, 0.07);
-      ctx.fillStyle = '#b9b9b2';
-      ctx.fillRect(0, m + 0.36, COLS, 0.26);
-      ctx.fillStyle = '#dcdcd5';
-      ctx.fillRect(0, m + 0.44, COLS, 0.1);
-    } else {
-      // Gras en een vangrail
-      ctx.fillStyle = grass;
-      ctx.fillRect(0, m + 0.18, COLS, 0.64);
-      for (let i = 0; i < COLS * 4; i++) {
-        ctx.fillStyle = grassDark;
-        ctx.fillRect(rnd() * COLS, m + 0.2 + rnd() * 0.55, 0.05, 0.07);
+    // 3. Middenberm (megasnelweg: alle)
+    for (const m of kinds.map((kind, r) => (kind === 'median' ? r : -1)).filter((r) => r >= 0)) {
+      if (t.median === 'green') {
+        // Nederland: groene middenmarkering tussen twee witte lijnen
+        ctx.fillStyle = '#3f8a4e';
+        ctx.fillRect(0, m + 0.28, COLS, 0.44);
+        ctx.fillStyle = C.line;
+        ctx.fillRect(0, m + 0.22, COLS, 0.06);
+        ctx.fillRect(0, m + 0.72, COLS, 0.06);
+      } else if (t.median === 'pitwall') {
+        // Circuit: muur langs de pitstraat, met een hek erop
+        ctx.fillStyle = C.shadow;
+        ctx.fillRect(0, m + 0.62, COLS, 0.08);
+        ctx.fillStyle = '#d4d4cf';
+        ctx.fillRect(0, m + 0.32, COLS, 0.3);
+        ctx.fillStyle = '#8f949b';
+        for (let x = 0; x < COLS; x += 0.4) ctx.fillRect(x, m + 0.3, 0.03, 0.34);
+        ctx.fillStyle = '#d62828';
+        ctx.fillRect(0, m + 0.44, COLS, 0.05);
+      } else if (t.median === 'double') {
+        // België: dubbele doorgetrokken streep
+        ctx.fillStyle = C.line;
+        ctx.fillRect(0, m + 0.4, COLS, 0.06);
+        ctx.fillRect(0, m + 0.54, COLS, 0.06);
+      } else if (t.median === 'concrete') {
+        // Betonnen barrier
+        ctx.fillStyle = C.shadow;
+        ctx.fillRect(0, m + 0.6, COLS, 0.07);
+        ctx.fillStyle = '#b9b9b2';
+        ctx.fillRect(0, m + 0.36, COLS, 0.26);
+        ctx.fillStyle = '#dcdcd5';
+        ctx.fillRect(0, m + 0.44, COLS, 0.1);
+      } else {
+        // Gras en een vangrail
+        ctx.fillStyle = grass;
+        ctx.fillRect(0, m + 0.18, COLS, 0.64);
+        for (let i = 0; i < COLS * 4; i++) {
+          ctx.fillStyle = grassDark;
+          ctx.fillRect(rnd() * COLS, m + 0.2 + rnd() * 0.55, 0.05, 0.07);
+        }
+        ctx.fillStyle = C.shadow;
+        ctx.fillRect(0, m + 0.54, COLS, 0.06);
+        for (let x = 0.15; x < COLS; x += 0.6) {
+          ctx.fillStyle = C.post;
+          ctx.fillRect(x, m + 0.42, 0.07, 0.16);
+        }
+        ctx.fillStyle = C.rail;
+        ctx.fillRect(0, m + 0.45, COLS, 0.09);
+        ctx.fillStyle = C.railShine;
+        ctx.fillRect(0, m + 0.46, COLS, 0.025);
       }
-      ctx.fillStyle = C.shadow;
-      ctx.fillRect(0, m + 0.54, COLS, 0.06);
-      for (let x = 0.15; x < COLS; x += 0.6) {
-        ctx.fillStyle = C.post;
-        ctx.fillRect(x, m + 0.42, 0.07, 0.16);
-      }
-      ctx.fillStyle = C.rail;
-      ctx.fillRect(0, m + 0.45, COLS, 0.09);
-      ctx.fillStyle = C.railShine;
-      ctx.fillRect(0, m + 0.46, COLS, 0.025);
     }
 
     // 4. Langs de weg op de overkant en de startberm: hectometerpaaltjes (NL) of straatlantaarns (BE)
@@ -292,6 +332,30 @@ export class Renderer {
         }
       }
     }
+
+    // 4b. Megasnelweg: checkpoints (gras met een geblokte streep en een geel bord, van onder af geteld)
+    const cps = kinds.map((kind, r) => (kind === 'checkpoint' ? r : -1)).filter((r) => r >= 0);
+    cps.forEach((row, i) => {
+      for (let x = 0, j = 0; x < COLS; x += 0.25, j++) {
+        for (let k = 0; k < 2; k++) {
+          ctx.fillStyle = (j + k) % 2 ? '#f5f5f5' : '#1b1f24';
+          ctx.fillRect(x, row + 0.38 + k * 0.12, 0.25, 0.12);
+        }
+      }
+      for (const x of [COLS / 2 - 2.2, COLS / 2 + 2.2]) {
+        ctx.fillStyle = '#5b6068';
+        ctx.fillRect(x - 0.03, row + 0.2, 0.06, 0.66);
+      }
+      fillRound(ctx, COLS / 2 - 2.3, row + 0.16, 4.6, 0.46, 0.08, '#ffd60a');
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.font = `900 ${Math.max(6, Math.round(0.3 * this.scale))}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#1b1f24';
+      ctx.fillText(`CHECKPOINT ${cps.length - i}`, (COLS / 2) * this.scale, (row + 0.4) * this.scale);
+      ctx.restore();
+    });
 
     // 5. Typisch voor het land, op de overkant (links van het plaatsbord)
     this.drawDecor2d(ctx, t, rnd);
@@ -668,6 +732,9 @@ export class Renderer {
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       }
     }
+    // Megasnelweg: het beeld scrolt mee (de camera zit in de verschuiving, net als het schudden)
+    this.updateCamera(game, game.paused ? 0 : dt);
+    sy -= Math.round(this.cam * this.scale);
     this.shake = [sx, sy];
     ctx.drawImage(this.bg, sx, sy);
     ctx.setTransform(this.scale, 0, 0, this.scale, sx, sy);
@@ -676,7 +743,10 @@ export class Renderer {
     this.drawWorks(game);
     if (game.params.weather === 'rain') this.drawRainGround(game, game.paused ? 0 : dt);
     if (game.showPlayers) this.drawItems(game);
+    const top = this.cam - 1.5;
+    const bottom = this.cam + this.viewRows + 0.5;
     for (const lane of game.traffic.lanes) {
+      if (lane.row < top || lane.row > bottom) continue; // megasnelweg: buiten beeld
       for (const v of lane.vehicles) this.drawVehicle(v, lane);
     }
     this.drawWrecks(game);
@@ -738,8 +808,9 @@ export class Renderer {
   text(str, x, y, size, color, weight = 700) {
     const ctx = this.ctx;
     const s = this.scale;
+    const [ox, oy] = this.shake || [0, 0];
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, ox, oy);
     ctx.font = `${weight} ${Math.max(1, Math.round(size * s))}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -755,40 +826,42 @@ export class Renderer {
     const s = this.scale;
     const [ox, oy] = this.shake || [0, 0];
     const mx = 0.15;
-    const my = game.layout.median + 0.08;
-    if (t.speedSign === 'checkered') {
-      // Circuit: geblokt bord in plaats van een snelheid
-      fillRound(ctx, mx, my, 0.84, 0.84, 0.08, '#111');
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, ox, oy);
-      paintCheckered(ctx, (mx + 0.1) * s, (my + 0.16) * s, 0.64 * s, 0.52 * s, 5, 4);
-      ctx.restore();
-    } else if (t.speedSign === 'round') {
-      // Gewoon verkeersbord
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, ox, oy);
-      paintRoundSign(ctx, (mx + 0.42) * s, (my + 0.42) * s, 0.38 * s, game.params.speedLimit);
-      ctx.restore();
-    } else if (t.speedSign === 'us') {
-      // Amerikaans bord "SPEED LIMIT" (mph)
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, ox, oy);
-      paintUsSpeedSign(ctx, (mx + 0.12) * s, (my + 0.02) * s, 0.6 * s, 0.8 * s, game.params.speedLimit);
-      ctx.restore();
-    } else {
-      fillRound(ctx, mx, my, 0.84, 0.84, 0.08, '#111');
-      if (t.speedSign === 'unlimited') {
-        // Autobahn: geen limiet (Duits bord "einde snelheidsbeperking")
-        paintUnlimited(ctx, mx + 0.42, my + 0.42, 0.29, 0.045);
+    for (const m of medianRows(game.layout)) {
+      const my = m + 0.08;
+      if (t.speedSign === 'checkered') {
+        // Circuit: geblokt bord in plaats van een snelheid
+        fillRound(ctx, mx, my, 0.84, 0.84, 0.08, '#111');
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, ox, oy);
+        paintCheckered(ctx, (mx + 0.1) * s, (my + 0.16) * s, 0.64 * s, 0.52 * s, 5, 4);
+        ctx.restore();
+      } else if (t.speedSign === 'round') {
+        // Gewoon verkeersbord
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, ox, oy);
+        paintRoundSign(ctx, (mx + 0.42) * s, (my + 0.42) * s, 0.38 * s, game.params.speedLimit);
+        ctx.restore();
+      } else if (t.speedSign === 'us') {
+        // Amerikaans bord "SPEED LIMIT" (mph)
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, ox, oy);
+        paintUsSpeedSign(ctx, (mx + 0.12) * s, (my + 0.02) * s, 0.6 * s, 0.8 * s, game.params.speedLimit);
+        ctx.restore();
       } else {
-        // Matrixbord boven de snelweg
-        ctx.strokeStyle = '#e0262b';
-        ctx.lineWidth = 0.07;
-        ctx.beginPath();
-        ctx.arc(mx + 0.42, my + 0.42, 0.31, 0, Math.PI * 2);
-        ctx.stroke();
-        const limit = String(game.params.speedLimit);
-        this.text(limit, mx + 0.42, my + 0.44, limit.length > 2 ? 0.22 : 0.28, '#f5f5f5');
+        fillRound(ctx, mx, my, 0.84, 0.84, 0.08, '#111');
+        if (t.speedSign === 'unlimited') {
+          // Autobahn: geen limiet (Duits bord "einde snelheidsbeperking")
+          paintUnlimited(ctx, mx + 0.42, my + 0.42, 0.29, 0.045);
+        } else {
+          // Matrixbord boven de snelweg
+          ctx.strokeStyle = '#e0262b';
+          ctx.lineWidth = 0.07;
+          ctx.beginPath();
+          ctx.arc(mx + 0.42, my + 0.42, 0.31, 0, Math.PI * 2);
+          ctx.stroke();
+          const limit = String(game.params.speedLimit);
+          this.text(limit, mx + 0.42, my + 0.44, limit.length > 2 ? 0.22 : 0.28, '#f5f5f5');
+        }
       }
     }
 
@@ -1143,7 +1216,7 @@ export class Renderer {
     const s = this.scale;
     const W = this.canvas.width;
     const H = this.canvas.height;
-    const rows = this.rows;
+    const rows = this.viewRows; // regen valt over het beeld (op een megasnelweg scrolt dat mee)
     if (w === 'rain') {
       this.drawRain(dt, W, H, rows);
       return;
@@ -1163,6 +1236,8 @@ export class Renderer {
     f.fillStyle = w === 'fog' ? `rgba(222, 228, 234, ${thin ? 0.5 : 0.84})` : `rgba(4, 8, 22, ${thin ? 0.55 : 0.86})`;
     f.fillRect(0, 0, W, H);
     f.globalCompositeOperation = 'destination-out';
+    const [ox, oy] = this.shake || [0, 0];
+    f.setTransform(1, 0, 0, 1, ox, oy); // gaten op het veld (megasnelweg: met de camera mee)
     const hole = (x, y, r0, r1, a = 1) => {
       const g = f.createRadialGradient(x * s, y * s, r0 * s, x * s, y * s, r1 * s);
       g.addColorStop(0, `rgba(0,0,0,${a})`);
@@ -1186,7 +1261,7 @@ export class Renderer {
           hole(v.x + v.length / 2, lane.row + 0.5, 0, Math.max(0.6, v.length / 2), 0.55);
         }
       }
-      hole(0.57, game.layout.median + 0.5, 0, 0.7, 0.8); // verlicht bord
+      for (const m of medianRows(game.layout)) hole(0.57, m + 0.5, 0, 0.7, 0.8); // verlichte borden
     }
     f.globalCompositeOperation = 'source-over';
     ctx.save();

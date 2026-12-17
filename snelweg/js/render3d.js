@@ -16,18 +16,19 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=dfa16c8';
-import { drawCharacter } from './character.js?v=dfa16c8';
-import { PLAYER_COLORS, shade } from './render.js?v=dfa16c8';
-import { THEMES, rowKinds } from './themes.js?v=dfa16c8';
-import { laneShift } from './traffic.js?v=dfa16c8';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=dfa16c8';
+import { COLS, ROWS } from './config.js?v=f0c2623';
+import { drawCharacter } from './character.js?v=f0c2623';
+import { PLAYER_COLORS, shade } from './render.js?v=f0c2623';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=f0c2623';
+import { laneShift } from './traffic.js?v=f0c2623';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=f0c2623';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
 const PITCH_WIDE = (54 * Math.PI) / 180;
 const PITCH_TALL = (70 * Math.PI) / 180;
 const FOV = (38 * Math.PI) / 180;
+const VIEW_ROWS = 13; // megasnelweg: zoveel rijen in beeld (de camera schuift mee; zie render.js)
 const LEAN_FACTOR = 0.55; // poppetjes leunen iets achterover, zodat ze niet gedrongen ogen
 const SPRITE_SCALE = 1.3;
 const FOG = [0.79, 0.84, 0.89];
@@ -643,9 +644,9 @@ export class Renderer3D {
 
     // Per rij: rijbaan, middenberm of fietspad (de rest is gras: overkant, start, berm)
     const kinds = rowKinds(themeId);
-    const median = kinds.indexOf('median');
-    const railZ = median + 0.28;
+    const medians = kinds.map((kind, r) => (kind === 'median' ? r : -1)).filter((r) => r >= 0); // megasnelweg: meer
     this.rows = kinds.length; // minder rijstroken = minder rijen
+    this.viewRows = layoutFor(themeId).scroll ? Math.min(this.rows, VIEW_ROWS) : this.rows; // megasnelweg: een stuk ervan
     const joint = rgb('#7f817f');
     const bikeHex = t.bike || '#b4473a';
     for (let row = 0; row < kinds.length; row++) {
@@ -690,32 +691,52 @@ export class Renderer3D {
       if (below === 'road') for (let x = -20.6; x < COLS + 20; x += 2.2) b.box(x + 0.55, 0.01, row + 1, 1.1, 0.004, 0.06, line);
     }
 
-    // Middenberm
-    if (t.median === 'pitwall') {
-      // Circuit: muur langs de pitstraat met een hek erop
-      b.box(XC, 0, railZ + 0.05, W, 0.55, 0.22, rgb('#d4d4cf'));
-      b.box(XC, 0.25, railZ + 0.17, W, 0.08, 0.01, rgb('#d62828'));
-      for (let x = -14.8; x < COLS + 15; x += 0.8) b.box(x, 0.55, railZ + 0.05, 0.04, 0.6, 0.04, post);
-      b.box(XC, 1.12, railZ + 0.05, W, 0.04, 0.04, post);
-    } else if (t.median === 'green') {
-      // Nederland: groene middenmarkering tussen twee witte lijnen
-      b.box(XC, 0.01, median + 0.5, W, 0.004, 0.44, rgb('#3f8a4e'));
-      b.box(XC, 0.011, median + 0.25, W, 0.004, 0.06, line);
-      b.box(XC, 0.011, median + 0.75, W, 0.004, 0.06, line);
-    } else if (t.median === 'double') {
-      // België: dubbele doorgetrokken streep
-      b.box(XC, 0.011, median + 0.43, W, 0.004, 0.06, line);
-      b.box(XC, 0.011, median + 0.57, W, 0.004, 0.06, line);
-    } else if (t.median === 'concrete') {
-      // Betonnen barrier (breed onder, smal boven)
-      const beton = rgb('#c4c4bd');
-      b.box(XC, 0, railZ + 0.05, W, 0.18, 0.42, beton);
-      b.box(XC, 0.18, railZ + 0.05, W, 0.3, 0.18, beton);
-    } else {
-      b.box(XC, 0.01, median + 0.5, W, 0.006, 0.64, grass);
-      for (let x = -14.85; x < COLS + 15; x += 0.6) b.box(x, 0, railZ, 0.07, 0.4, 0.07, post);
-      b.box(XC, 0.27, railZ + 0.03, W, 0.13, 0.05, rgb('#c9ced6'));
-      b.box(XC, 0.39, railZ + 0.03, W, 0.012, 0.055, rgb('#eef1f5'));
+    // Middenberm (megasnelweg: alle)
+    for (const median of medians) {
+      const railZ = median + 0.28;
+      if (t.median === 'pitwall') {
+        // Circuit: muur langs de pitstraat met een hek erop
+        b.box(XC, 0, railZ + 0.05, W, 0.55, 0.22, rgb('#d4d4cf'));
+        b.box(XC, 0.25, railZ + 0.17, W, 0.08, 0.01, rgb('#d62828'));
+        for (let x = -14.8; x < COLS + 15; x += 0.8) b.box(x, 0.55, railZ + 0.05, 0.04, 0.6, 0.04, post);
+        b.box(XC, 1.12, railZ + 0.05, W, 0.04, 0.04, post);
+      } else if (t.median === 'green') {
+        // Nederland: groene middenmarkering tussen twee witte lijnen
+        b.box(XC, 0.01, median + 0.5, W, 0.004, 0.44, rgb('#3f8a4e'));
+        b.box(XC, 0.011, median + 0.25, W, 0.004, 0.06, line);
+        b.box(XC, 0.011, median + 0.75, W, 0.004, 0.06, line);
+      } else if (t.median === 'double') {
+        // België: dubbele doorgetrokken streep
+        b.box(XC, 0.011, median + 0.43, W, 0.004, 0.06, line);
+        b.box(XC, 0.011, median + 0.57, W, 0.004, 0.06, line);
+      } else if (t.median === 'concrete') {
+        // Betonnen barrier (breed onder, smal boven)
+        const beton = rgb('#c4c4bd');
+        b.box(XC, 0, railZ + 0.05, W, 0.18, 0.42, beton);
+        b.box(XC, 0.18, railZ + 0.05, W, 0.3, 0.18, beton);
+      } else {
+        b.box(XC, 0.01, median + 0.5, W, 0.006, 0.64, grass);
+        for (let x = -14.85; x < COLS + 15; x += 0.6) b.box(x, 0, railZ, 0.07, 0.4, 0.07, post);
+        b.box(XC, 0.27, railZ + 0.03, W, 0.13, 0.05, rgb('#c9ced6'));
+        b.box(XC, 0.39, railZ + 0.03, W, 0.012, 0.055, rgb('#eef1f5'));
+      }
+    }
+
+    // Megasnelweg: checkpoints (plat op het gras, zodat ze de weg erachter niet verbergen: een
+    // geblokte streep en een geel bord; de tekst komt erop in draw), met een vlag aan weerszijden
+    const black = rgb('#1b1f24');
+    const white = rgb('#f5f5f5');
+    for (let row = 0; row < kinds.length; row++) {
+      if (kinds[row] !== 'checkpoint') continue;
+      b.box(XC, 0.008, row + 0.5, W, 0.004, 0.24, white);
+      for (let x = -20, j = 0; x < COLS + 20; x += 0.25, j++) {
+        for (let k = 0; k < 2; k++) if ((j + k) % 2 === 0) b.box(x + 0.125, 0.011, row + 0.44 + k * 0.12, 0.25, 0.004, 0.12, black);
+      }
+      b.box(COLS / 2, 0.013, row + 0.5, 4.6, 0.004, 0.5, rgb('#ffd60a'));
+      for (const x of [-0.55, COLS + 0.55]) {
+        b.box(x, 0, row + 0.5, 0.07, 1.5, 0.07, post);
+        for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) b.box(x + 0.09 + i * 0.1, 1.38 - k * 0.1, row + 0.5, 0.1, 0.1, 0.02, (i + k) % 2 ? white : black);
+      }
     }
 
     // Grasplukjes en in de berm: hectometerpaaltjes (NL) of straatlantaarns (BE)
@@ -1182,12 +1203,13 @@ export class Renderer3D {
 
   /** Regendruppels in de wereld (met diepte, wind en spatjes op de grond). */
   drawRainDrops(game, prog, dt) {
-    const rows = this.rows;
+    const rows = this.viewRows || this.rows; // megasnelweg: alleen het stuk in beeld
+    const z0 = this.camOff || 0;
     const N = 230;
     const st = this.rain || (this.rain = { drops: [], splashes: [] });
     const spawn = (d, top) => {
       d.x = -3 + Math.random() * (COLS + 6);
-      d.z = -1.5 + Math.random() * (rows + 2.5);
+      d.z = z0 - 1.5 + Math.random() * (rows + 2.5);
       d.y = top ? 4 + Math.random() * 2 : Math.random() * 6;
       d.v = 9 + Math.random() * 4;
       d.len = 0.3 + Math.random() * 0.25;
@@ -1352,7 +1374,7 @@ export class Renderer3D {
       const mid = (lo + hi) / 2;
       const { vp } = this.camera(tx, tz, mid, aspect);
       let fits = true;
-      for (const p of fitPoints(this.rows)) {
+      for (const p of fitPoints(this.viewRows || this.rows)) {
         const [x, y, w] = project(vp, p[0], p[1], p[2]);
         if (w <= 0 || Math.abs(x) > 0.97 || Math.abs(y) > 0.95) {
           fits = false;
@@ -1370,15 +1392,16 @@ export class Renderer3D {
    * is rond het speelveld en het strookje landschap. Per schermverhouding één keer berekend.
    */
   balancedTz(aspect) {
-    const key = `${aspect.toFixed(2)}:${this.pitch.toFixed(3)}:${this.rows}`;
+    const view = this.viewRows || this.rows;
+    const key = `${aspect.toFixed(2)}:${this.pitch.toFixed(3)}:${view}`;
     if (this.balanced && this.balanced.key === key) return this.balanced.tz;
-    let tz = this.rows / 2;
+    let tz = view / 2;
     for (let it = 0; it < 6; it++) {
       const dist = this.fitDistance(COLS / 2, tz, aspect);
       const { vp } = this.camera(COLS / 2, tz, dist, aspect);
       let ymin = Infinity;
       let ymax = -Infinity;
-      for (const p of fitPoints(this.rows)) {
+      for (const p of fitPoints(view)) {
         const y = project(vp, p[0], p[1], p[2])[1];
         ymin = Math.min(ymin, y);
         ymax = Math.max(ymax, y);
@@ -1403,11 +1426,25 @@ export class Renderer3D {
     }
     const aspect = this.cssW / this.cssH;
     this.pitch = lerp(PITCH_TALL, PITCH_WIDE, clamp01((aspect - 0.6) / 0.6));
+    // Megasnelweg: de camera kijkt naar een stuk van VIEW_ROWS rijen dat met de speler meeschuift
+    // (wat meer ruimte vóór je dan achter je); de afstand blijft die voor zo'n stuk
+    const view = this.viewRows || this.rows;
+    const max = this.rows - view;
+    let off = 0;
+    if (max > 0 && game.showPlayers) {
+      const p = game.player;
+      const k = p.moveT < 1 ? p.moveT * p.moveT * (3 - 2 * p.moveT) : 1;
+      off = Math.max(0, Math.min(max, p.fromRow + (p.row - p.fromRow) * k + 0.5 - view * 0.62));
+    }
     const tx = COLS / 2 + (fx - COLS / 2) * 0.3;
-    const tz = this.balancedTz(aspect) + (fz - this.rows / 2) * 0.3;
+    const tz = this.balancedTz(aspect) + off + (fz - off - view / 2) * 0.3;
     const k = Math.min(1, dt * 4);
+    const key = `${game.level}:${game.params.theme}`;
+    if (max > 0 && this.camKey !== key) this.cam.tz = tz; // nieuw level op een megasnelweg: meteen onderaan
+    this.camKey = key;
     this.cam.tx += (tx - this.cam.tx) * k;
     this.cam.tz += (tz - this.cam.tz) * k;
+    this.camOff = off;
 
     let shake = [0, 0];
     if (game.state === 'hit' && !game.paused && !this.reducedMotion) {
@@ -1417,7 +1454,8 @@ export class Renderer3D {
         shake = [(Math.random() - 0.5) * 2 * amp, (Math.random() - 0.5) * 2 * amp];
       }
     }
-    const dist = this.fitDistance(this.cam.tx, this.cam.tz, aspect);
+    // Megasnelweg: vaste afstand (anders zoomt het beeld mee met het scrollen)
+    const dist = this.fitDistance(this.cam.tx, max > 0 ? this.balancedTz(aspect) : this.cam.tz, aspect);
     const { eye, vp } = this.camera(this.cam.tx, this.cam.tz, dist, aspect, shake);
     this.eye = eye;
     this.vp = vp;
@@ -1511,7 +1549,9 @@ export class Renderer3D {
     dyn.reset();
     this.glows = [];
     this.decals = []; // FREE CANDY-tekst op busjes (na de blokjes getekend)
+    const hidden = (lane) => this.viewRows < this.rows && (lane.row < (this.camOff || 0) - 5 || lane.row > (this.camOff || 0) + this.viewRows + 1.5); // megasnelweg: buiten beeld
     for (const lane of game.traffic.lanes) {
+      if (hidden(lane)) continue;
       for (const v of lane.vehicles) {
         if (v.x + v.length < -9 || v.x > COLS + 9) continue;
         this.addVehicle(dyn, v, lane);
@@ -1540,6 +1580,7 @@ export class Renderer3D {
     const Rg = [1, 0, 0];
     const Ug = [0, 0, -1]; // plat op de grond, "omhoog" = van de camera af
     for (const lane of game.traffic.lanes) {
+      if (hidden(lane)) continue;
       for (const v of lane.vehicles) {
         if (v.x + v.length < -9 || v.x > COLS + 9) continue;
         const narrow = v.type === 'motor' || v.type === 'bike' || v.type === 'scooter';
@@ -1595,6 +1636,24 @@ export class Renderer3D {
       this.canvasTex(`place:${theme.placeSign}:${game.place}`, 256, 78, (ctx, w, h) => paintPlaceSign(ctx, 0, 0, w, h, theme.placeSign, game.place)),
       [1, 1, 1, 1],
     );
+
+    // Megasnelweg: tekst op de gele checkpointborden (van onder af geteld)
+    const cps = game.layout.checkpoints || [];
+    cps.forEach((row, i) => {
+      const n = cps.length - i;
+      this.quads.add([COLS / 2, 0.018, row + 0.5], [1, 0, 0], [0, 0, -1], 4.4, 0.48);
+      this.drawQuads(
+        tex,
+        this.canvasTex(`checkpoint:${n}`, 512, 56, (ctx, w, h) => {
+          ctx.fillStyle = '#1b1f24';
+          ctx.font = '900 40px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`CHECKPOINT ${n}`, w / 2, h / 2 + 2);
+        }),
+        [1, 1, 1, 1],
+      );
+    });
 
     if (theme.decor === 'hollywood') {
       // Witte letters "HOLLYWOOD" op de heuvel

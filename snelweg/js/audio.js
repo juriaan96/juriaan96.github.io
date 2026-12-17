@@ -200,6 +200,9 @@ export class AudioEngine {
         this.tone(660, t, 0.18, { type: 'triangle', gain: 0.28, pan });
         this.tone(990, t + 0.1, 0.25, { type: 'triangle', gain: 0.25, pan });
         break;
+      case 'checkpoint': // megasnelweg: checkpoint gehaald (oplopend drieklankje)
+        [523, 659, 784, 1047].forEach((f, i) => this.tone(f, t + i * 0.08, 0.2, { type: 'triangle', gain: 0.24, pan }));
+        break;
       case 'start': // terug op de startberm
         this.tone(440, t, 0.15, { type: 'triangle', gain: 0.18, pan });
         break;

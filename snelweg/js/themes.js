@@ -56,6 +56,29 @@ function usLanes(k) {
 const LANES_US4 = usLanes(4);
 const LANES_US5 = usLanes(5);
 
+// Megasnelweg: n snelwegen boven elkaar, elk k + k rijstroken met een middenberm, en daartussen
+// een checkpoint (geraakt = terug naar het laatste checkpoint). Het beeld scrolt mee (zie de
+// renderers). Rij 0 = overkant, laatste rij = start.
+function megaRoad(n, k, mixes) {
+  const lanes = [];
+  const medians = [];
+  const checkpoints = [];
+  for (let h = 0; h < n; h++) {
+    const base = 1 + h * (2 * k + 2);
+    for (let i = 0; i < k; i++) {
+      // i = 0 buitenste strook (vrachtwagens) … k - 1 binnenste (snel)
+      const speed = 0.8 + (0.4 * i) / (k - 1);
+      const mix = i === 0 ? mixes.outer : i === k - 1 ? mixes.inner : mixes.mid;
+      lanes.push(road(base + i, -1, speed, mix), road(base + 2 * k - i, 1, speed, mix));
+    }
+    medians.push(base + k);
+    if (h < n - 1) checkpoints.push(base + 2 * k + 1);
+  }
+  return { lanes: lanes.sort((a, b) => a.row - b.row), medians, checkpoints, grid: 1 + n * (2 * k + 2) };
+}
+const MEGA_NL = megaRoad(2, 3, { outer: MIX.outer, mid: { car: 6, van: 2, truck: 1, motor: 1 }, inner: MIX.inner });
+const MEGA_US = megaRoad(3, 3, MIX_US);
+
 /** Wat je per land kunt verzamelen (zie game.js), met enkelvoud en meervoud voor meldingen. */
 export const ITEMS = {
   tulp: ['tulp', 'tulpen'],
@@ -244,6 +267,47 @@ export const THEMES = {
     scenery: 'trees',
     places: ['Houston', 'Dallas', 'Austin', 'San Antonio', 'El Paso', 'Fort Worth', 'Katy'],
   },
+  // Megasnelwegen (zie megaRoad): breed, met checkpoints, en het beeld scrolt mee
+  nlmega: {
+    label: 'A2 bij Utrecht',
+    lanes: MEGA_NL.lanes,
+    grid: MEGA_NL.grid,
+    medians: MEGA_NL.medians,
+    checkpoints: MEGA_NL.checkpoints,
+    speedSign: 'matrix',
+    median: 'rail',
+    edge: 'solid',
+    road: '#45484e',
+    grass: '#5a9443',
+    verge: 'hecto',
+    decor: 'polder',
+    placeSign: 'nl-anwb',
+    flag: 'nl',
+    item: 'stroopwafel',
+    scenery: 'trees',
+    places: ['Utrecht', 'Vianen', 'Nieuwegein', 'Maarssen', 'Breukelen', 'Houten'],
+  },
+  usmega: {
+    label: 'Knooppunt in Los Angeles',
+    lanes: MEGA_US.lanes,
+    grid: MEGA_US.grid,
+    medians: MEGA_US.medians,
+    checkpoints: MEGA_US.checkpoints,
+    mph: true,
+    speedSign: 'us',
+    median: 'concrete',
+    edge: 'solid',
+    yellowMedian: true,
+    road: 'concrete',
+    grass: '#a3a957',
+    verge: '',
+    decor: 'hollywood',
+    placeSign: 'us-405',
+    flag: 'us',
+    item: 'burger',
+    scenery: 'palms',
+    places: ['Inglewood', 'El Segundo', 'Hawthorne', 'Westchester', 'Lennox', 'LAX'],
+  },
   usla: {
     label: 'Freeway in Los Angeles',
     lanes: LANES_US5,
@@ -285,7 +349,7 @@ const layoutCache = new Map();
  * - rows:   aantal rijen (0 = overkant … rows - 1 = startberm)
  * - median: rij van de middenberm
  * - start:  rij van de startberm
- * - kinds:  soort per rij: 'finish', 'road', 'bike', 'median', 'start'
+ * - kinds:  soort per rij: 'finish', 'road', 'bike', 'median', 'checkpoint', 'start'
  * - lanes:  rijstroken met hun rij in deze indeling (null = 3 + 3 uit config.js, rijen 1–3 en 5–7)
  */
 export function layoutFor(themeId) {
@@ -295,7 +359,10 @@ export function layoutFor(themeId) {
   // Eerst op het volle raster (9 rijen, of t.grid bij de brede Amerikaanse wegen), daarna de lege rijen eruit
   const size = t.grid || 9;
   const full = [];
-  for (let r = 0; r < size; r++) full.push(r === 0 ? 'finish' : r === size - 1 ? 'start' : r === (size - 1) / 2 ? 'median' : 'verge');
+  for (let r = 0; r < size; r++) {
+    const median = t.medians ? t.medians.indexOf(r) >= 0 : r === (size - 1) / 2;
+    full.push(r === 0 ? 'finish' : r === size - 1 ? 'start' : median ? 'median' : t.checkpoints && t.checkpoints.indexOf(r) >= 0 ? 'checkpoint' : 'verge');
+  }
   if (!t.lanes) for (const r of [1, 2, 3, 5, 6, 7]) full[r] = 'road';
   else for (const lane of t.lanes) full[lane.row] = lane.kind;
   const map = [];
@@ -304,9 +371,13 @@ export function layoutFor(themeId) {
     map[r] = kinds.length;
     if (k !== 'verge') kinds.push(k);
   });
+  const rowsOf = (kind) => kinds.map((k, r) => (k === kind ? r : -1)).filter((r) => r >= 0);
   layout = {
     rows: kinds.length,
-    median: kinds.indexOf('median'),
+    median: kinds.indexOf('median'), // de eerste (megasnelweg: medians = allemaal)
+    medians: rowsOf('median'),
+    checkpoints: rowsOf('checkpoint'), // megasnelweg: hier begin je opnieuw na een aanrijding
+    scroll: !!t.checkpoints, // te hoog voor één scherm: het beeld scrolt mee
     start: kinds.length - 1,
     kinds,
     lanes: t.lanes ? t.lanes.map((lane) => ({ ...lane, row: map[lane.row] })) : null,
