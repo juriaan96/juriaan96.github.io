@@ -14,12 +14,14 @@ import {
   WHEEL_SEGMENTS,
   WHEEL_SPEED_LEVELS,
   WHEEL_MAX_LIVES,
+  WHEEL_MAX_STAKE,
+  wheelSegment,
   levelParams,
   newRunSeed,
-} from './config.js?v=4cb7c2f';
-import { Traffic } from './traffic.js?v=4cb7c2f';
-import { THEMES, pickPlace } from './themes.js?v=4cb7c2f';
-import { Player } from './player.js?v=4cb7c2f';
+} from './config.js?v=eebe48c';
+import { Traffic } from './traffic.js?v=eebe48c';
+import { THEMES, pickPlace } from './themes.js?v=eebe48c';
+import { Player } from './player.js?v=eebe48c';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -139,6 +141,18 @@ export class Game {
     this.wheelPick = -1; // gekozen vakje (na draaien)
     this.speedFactor = 1; // snelheid van het verkeer door het rad (1 = gewoon)
     this.speedLevels = 0; // nog zoveel levels met die snelheid
+    this.wheelStake = 1; // extra pauze verdienen: inzet (×2 per keer overslaan, zie WHEEL_MAX_STAKE)
+    this.wheelStakeUsed = 1;
+  }
+
+  /** Extra pauze verdienen: overslaan maakt de volgende keer spannender (hogere inzet). */
+  get wheelStakes() {
+    return this.mode === 'pauze';
+  }
+
+  /** Vakje i van het rad met de huidige inzet (voor het tekenen en de uitslag). */
+  wheelSegmentAt(i) {
+    return wheelSegment(WHEEL_SEGMENTS[i], this.wheelStakes ? this.wheelStake : 1);
   }
 
   /** Alleen in de gewone modus en bij extra pauze verdienen (niet blind of samen). */
@@ -150,18 +164,20 @@ export class Game {
   spinWheel(rng = Math.random) {
     if (this.state !== 'wheel' || this.wheelPick >= 0) return -1;
     this.wheelPick = Math.floor(rng() * WHEEL_SEGMENTS.length);
+    this.wheelStakeUsed = this.wheelStakes ? this.wheelStake : 1;
     return this.wheelPick;
   }
 
   /** Het gekozen vakje uitvoeren (punten, hartjes of snelheid). Geeft het vakje terug. */
   applyWheel() {
-    const seg = WHEEL_SEGMENTS[this.wheelPick];
-    if (!seg || this.state !== 'wheel') return null;
+    if (!WHEEL_SEGMENTS[this.wheelPick] || this.state !== 'wheel') return null;
+    const seg = wheelSegment(WHEEL_SEGMENTS[this.wheelPick], this.wheelStakeUsed);
+    this.wheelStake = 1; // gedraaid: de inzet begint weer bij ×1
     if (seg.points) this.score = Math.max(0, this.score + seg.points);
     if (seg.lives) this.lives = Math.max(1, Math.min(WHEEL_MAX_LIVES, this.lives + seg.lives));
     if (seg.speed) {
       this.speedFactor = seg.speed;
-      this.speedLevels = WHEEL_SPEED_LEVELS;
+      this.speedLevels = seg.levels || WHEEL_SPEED_LEVELS;
     }
     this.onEvent('wheel', { good: seg.good });
     return seg;
@@ -170,6 +186,8 @@ export class Game {
   /** Na het rad (gedraaid of overgeslagen): door naar het volgende level. */
   leaveWheel() {
     if (this.state !== 'wheel') return;
+    // Overgeslagen (niet gedraaid): volgende keer staat er meer op het spel
+    if (this.wheelPick < 0 && this.wheelStakes) this.wheelStake = Math.min(WHEEL_MAX_STAKE, this.wheelStake * 2);
     this.wheelPick = -1;
     this.level += 1;
     this.startLevel();

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f1216" />
     <title>Snelweg Oversteken</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/style.css?v=4cb7c2f" />
+    <link rel="stylesheet" href="css/style.css?v=eebe48c" />
     <script>
       // Startcontrole (bewust geen module en oude syntax): als het spel niet opstart, bijvoorbeeld
       // in een verouderde browser op een digibord, tonen we een duidelijke melding met de
@@ -38,7 +38,7 @@
         setTimeout(report, 8000);
       })();
     </script>
-    <script type="module" src="js/main.js?v=4cb7c2f"></script>
+    <script type="module" src="js/main.js?v=eebe48c"></script>
   </head>
   <body>
     <div id="app">
@@ -99,7 +99,7 @@
       </div>
 
       <!-- Versie en pushtijd (bij het live zetten ingevuld door het deploy-script) -->
-      <div id="version" class="version" aria-hidden="true">versie 4cb7c2f · 17-12-2026 10:22</div>
+      <div id="version" class="version" aria-hidden="true">versie eebe48c · 17-12-2026 10:26</div>
 
       <!-- Meldingen voor schermlezers (onzichtbaar) -->
       <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -345,6 +345,7 @@
       <section id="screen-wheel" class="screen" aria-labelledby="wheel-title" hidden>
         <div class="panel wheel-panel">
           <h2 id="wheel-title">Rad van fortuin</h2>
+          <p id="wheel-stake" class="wheel-stake" hidden></p>
           <p id="wheel-intro" class="note"></p>
           <div class="wheel-wrap" aria-hidden="true">
             <div class="wheel-pointer"></div>
@@ -356,7 +357,7 @@
             <button type="button" class="btn" data-action="wheel-skip" id="wheel-skip">Overslaan</button>
             <button type="button" class="btn primary" data-action="wheel-go" id="wheel-go" hidden>Verder</button>
           </nav>
-          <p class="hint">Groen = bonus, rood = straf. Sneller of langzamer verkeer duurt 3 levels.</p>
+          <p class="hint" id="wheel-hint">Groen = bonus, rood = straf. Sneller of langzamer verkeer duurt 3 levels.</p>
         </div>
       </section>
 

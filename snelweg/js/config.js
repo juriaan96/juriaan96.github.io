@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=4cb7c2f';
+import { themeIdFor } from './themes.js?v=eebe48c';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -261,6 +261,38 @@ export const WHEEL_SEGMENTS = [
   { short: '+1 ♥', text: 'Een extra hartje!', good: true, lives: 1 },
   { short: '−1000', text: '−1000 punten…', good: false, points: -1000 },
 ];
+
+// Extra pauze verdienen: rad overgeslagen = de inzet verdubbelt voor de volgende keer (×2, ×4, ×8).
+// Punten en hartjes tellen dan zoveel keer, sneller of langzamer verkeer duurt zoveel keer langer.
+// Na een keer draaien is de inzet weer ×1.
+export const WHEEL_MAX_STAKE = 8;
+
+function wheelNumber(n) {
+  const abs = Math.abs(n);
+  const text = abs >= 10000 ? `${abs / 1000}k` : String(abs);
+  return (n < 0 ? '−' : '+') + text;
+}
+
+/** Vakje van het rad met de inzet erin verwerkt (k = ×1, ×2, ×4 of ×8). */
+export function wheelSegment(seg, k = 1) {
+  if (k <= 1) return Object.assign({ levels: seg.speed ? WHEEL_SPEED_LEVELS : 0 }, seg);
+  const out = Object.assign({}, seg);
+  if (seg.points) {
+    out.points = seg.points * k;
+    out.short = wheelNumber(out.points);
+    out.text = `${out.points > 0 ? '+' : '−'}${Math.abs(out.points)} punten${seg.good ? '!' : '…'}`;
+  }
+  if (seg.lives) {
+    out.lives = seg.lives * k;
+    out.short = `${wheelNumber(out.lives)} ♥`;
+    out.text = seg.good ? `${out.lives} extra hartjes! (max ${WHEEL_MAX_LIVES})` : `Je bent ${-out.lives} hartjes kwijt (je houdt er minstens 1).`;
+  }
+  if (seg.speed) {
+    out.levels = WHEEL_SPEED_LEVELS * k;
+    out.text = `Het verkeer rijdt ${out.levels} levels lang 25% ${seg.speed > 1 ? 'sneller' : 'langzamer'}.`;
+  } else out.levels = 0;
+  return out;
+}
 
 /** Verdiende minuten extra pauze bij een totaal aantal punten. */
 export function pauzeMinutes(points) {

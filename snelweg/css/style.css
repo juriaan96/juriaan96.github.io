@@ -1586,6 +1586,45 @@ html.smartboard .settings input[type='checkbox'] {
   border-top: 28px solid #ffd400;
   z-index: 1;
 }
+/* Extra pauze verdienen: hogere inzet na overslaan */
+.wheel-stake {
+  display: inline-block;
+  margin: 0 auto 0.4rem;
+  padding: 0.2rem 0.9rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #111;
+  font-size: 1.3rem;
+  font-weight: 900;
+  -webkit-animation: stake-pulse 1.2s ease-in-out infinite;
+  animation: stake-pulse 1.2s ease-in-out infinite;
+}
+
+.wheel-stake[hidden] {
+  display: none;
+}
+
+@-webkit-keyframes stake-pulse {
+  50% {
+    -webkit-transform: scale(1.08);
+    transform: scale(1.08);
+  }
+}
+
+@keyframes stake-pulse {
+  50% {
+    -webkit-transform: scale(1.08);
+    transform: scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel-stake {
+    -webkit-animation: none;
+    animation: none;
+  }
+}
+
 .wheel-result {
   min-height: 1.4em;
   margin: 8px 0 0;
