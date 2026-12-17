@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=49450a6';
+import { themeIdFor } from './themes.js?v=d31883a';
 
 export const COLS = 13;
 export const ROWS = 9;

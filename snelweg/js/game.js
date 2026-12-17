@@ -22,10 +22,10 @@ import {
   pickSpecial,
   levelParams,
   newRunSeed,
-} from './config.js?v=49450a6';
-import { Traffic } from './traffic.js?v=49450a6';
-import { THEMES, pickPlace } from './themes.js?v=49450a6';
-import { Player } from './player.js?v=49450a6';
+} from './config.js?v=d31883a';
+import { Traffic } from './traffic.js?v=d31883a';
+import { THEMES, pickPlace } from './themes.js?v=d31883a';
+import { Player } from './player.js?v=d31883a';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -51,6 +51,8 @@ const RACE_MAX_STEPS_PER_FRAME = 600; // inhalen in porties (10 s per beeld), zo
 const RACE_SYNC_EVERY = 300; // elke 5 s een vingerafdruk van het verkeer naar de server
 const ITEMS_PER_LEVEL = 3; // spulletjes om te verzamelen per level
 const ITEM_POINTS = 25; // × level
+const CANDY_LUCK = 0.05; // kans dat het FREE CANDY-busje écht snoep heeft
+const CANDY_POINTS = 15000;
 const TAKEN_PAUSE = 2.2; // s: "meegenomen" tonen voor het game over-scherm
 // Schild ving een aanrijding op: zo lang rijdt dát voertuig door je heen (de rest raakt je gewoon)
 const SHIELD_SAFE = 1.2;
@@ -820,7 +822,15 @@ export class Game {
       this.onEvent('shieldhit', { vehicle });
       return;
     }
-    // FREE CANDY-busje: je bent meteen af (meegenomen)
+    // FREE CANDY-busje: heel soms écht snoep (punten, en hij rijdt door je heen) …
+    if (vehicle.type === 'candy' && this.mode !== 'race' && Math.random() < CANDY_LUCK) {
+      this.score += CANDY_POINTS;
+      this.safeTimer = SHIELD_SAFE;
+      this.safeFrom = vehicle;
+      this.onEvent('candyluck', { points: CANDY_POINTS });
+      return;
+    }
+    // … maar meestal ben je meteen af (meegenomen)
     const taken = vehicle.type === 'candy' && this.mode !== 'race';
     if (this.mode !== 'race') this.lives = taken ? 0 : this.lives - 1; // race: geen levens, alleen terug naar de start
     this.hitBy = vehicle;
