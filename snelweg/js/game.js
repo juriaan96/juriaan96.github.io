@@ -18,10 +18,10 @@ import {
   wheelSegment,
   levelParams,
   newRunSeed,
-} from './config.js?v=eebe48c';
-import { Traffic } from './traffic.js?v=eebe48c';
-import { THEMES, pickPlace } from './themes.js?v=eebe48c';
-import { Player } from './player.js?v=eebe48c';
+} from './config.js?v=47aaafe';
+import { Traffic } from './traffic.js?v=47aaafe';
+import { THEMES, pickPlace } from './themes.js?v=47aaafe';
+import { Player } from './player.js?v=47aaafe';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -141,7 +141,7 @@ export class Game {
     this.wheelPick = -1; // gekozen vakje (na draaien)
     this.speedFactor = 1; // snelheid van het verkeer door het rad (1 = gewoon)
     this.speedLevels = 0; // nog zoveel levels met die snelheid
-    this.wheelStake = 1; // extra pauze verdienen: inzet (×2 per keer overslaan, zie WHEEL_MAX_STAKE)
+    this.wheelStake = 1; // extra pauze verdienen: inzet (+1 per keer overslaan, zie WHEEL_MAX_STAKE)
     this.wheelStakeUsed = 1;
   }
 
@@ -187,7 +187,7 @@ export class Game {
   leaveWheel() {
     if (this.state !== 'wheel') return;
     // Overgeslagen (niet gedraaid): volgende keer staat er meer op het spel
-    if (this.wheelPick < 0 && this.wheelStakes) this.wheelStake = Math.min(WHEEL_MAX_STAKE, this.wheelStake * 2);
+    if (this.wheelPick < 0 && this.wheelStakes) this.wheelStake = Math.min(WHEEL_MAX_STAKE, this.wheelStake + 1);
     this.wheelPick = -1;
     this.level += 1;
     this.startLevel();

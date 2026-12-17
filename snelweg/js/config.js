@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=eebe48c';
+import { themeIdFor } from './themes.js?v=47aaafe';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -262,35 +262,31 @@ export const WHEEL_SEGMENTS = [
   { short: '−1000', text: '−1000 punten…', good: false, points: -1000 },
 ];
 
-// Extra pauze verdienen: rad overgeslagen = de inzet verdubbelt voor de volgende keer (×2, ×4, ×8).
-// Punten en hartjes tellen dan zoveel keer, sneller of langzamer verkeer duurt zoveel keer langer.
-// Na een keer draaien is de inzet weer ×1.
-export const WHEEL_MAX_STAKE = 8;
+// Extra pauze verdienen: rad overgeslagen = de inzet gaat een stap omhoog voor de volgende keer
+// (×2, ×3, maximaal ×4). Alleen de snelheids- en hartjesvakjes worden sterker (punten niet, anders
+// haal je in één keer het maximum): sneller +25% per stap, langzamer volgens WHEEL_SLOW (duurt
+// steeds WHEEL_SPEED_LEVELS levels), hartjes × de inzet. Na een keer draaien is de inzet weer ×1.
+export const WHEEL_MAX_STAKE = 4;
+const WHEEL_SLOW = [0.75, 0.6, 0.5, 0.4]; // langzamer bij inzet ×1 … ×4 (niet te traag: punten sparen)
 
-function wheelNumber(n) {
-  const abs = Math.abs(n);
-  const text = abs >= 10000 ? `${abs / 1000}k` : String(abs);
-  return (n < 0 ? '−' : '+') + text;
-}
-
-/** Vakje van het rad met de inzet erin verwerkt (k = ×1, ×2, ×4 of ×8). */
+/** Vakje van het rad met de inzet erin verwerkt (k = ×1 … ×4). */
 export function wheelSegment(seg, k = 1) {
-  if (k <= 1) return Object.assign({ levels: seg.speed ? WHEEL_SPEED_LEVELS : 0 }, seg);
-  const out = Object.assign({}, seg);
-  if (seg.points) {
-    out.points = seg.points * k;
-    out.short = wheelNumber(out.points);
-    out.text = `${out.points > 0 ? '+' : '−'}${Math.abs(out.points)} punten${seg.good ? '!' : '…'}`;
-  }
+  const out = Object.assign({}, seg, { levels: seg.speed ? WHEEL_SPEED_LEVELS : 0 });
+  if (k <= 1 || seg.points) return out;
+  const stake = Math.min(WHEEL_MAX_STAKE, k);
   if (seg.lives) {
-    out.lives = seg.lives * k;
-    out.short = `${wheelNumber(out.lives)} ♥`;
-    out.text = seg.good ? `${out.lives} extra hartjes! (max ${WHEEL_MAX_LIVES})` : `Je bent ${-out.lives} hartjes kwijt (je houdt er minstens 1).`;
+    // Hartjes: zoveel erbij of eraf (max WHEEL_MAX_LIVES, je houdt er altijd minstens 1)
+    out.lives = seg.lives * stake;
+    out.short = `${out.lives > 0 ? '+' : '−'}${Math.abs(out.lives)} ♥`;
+    out.text = out.lives > 0 ? `${out.lives} extra hartjes! (max ${WHEEL_MAX_LIVES})` : `Je bent ${-out.lives} hartjes kwijt… (je houdt er minstens 1)`;
+    return out;
   }
-  if (seg.speed) {
-    out.levels = WHEEL_SPEED_LEVELS * k;
-    out.text = `Het verkeer rijdt ${out.levels} levels lang 25% ${seg.speed > 1 ? 'sneller' : 'langzamer'}.`;
-  } else out.levels = 0;
+  if (!seg.speed) return out;
+  const faster = seg.speed > 1;
+  out.speed = faster ? 1 + 0.25 * stake : WHEEL_SLOW[stake - 1];
+  const pct = Math.round(Math.abs(out.speed - 1) * 100);
+  out.short = faster ? `+${pct}% snel` : `−${pct}% traag`;
+  out.text = `Het verkeer rijdt ${WHEEL_SPEED_LEVELS} levels lang ${pct}% ${faster ? 'sneller' : 'langzamer'}${faster ? '…' : '!'}`;
   return out;
 }
 

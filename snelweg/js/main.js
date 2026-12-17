@@ -1,22 +1,22 @@
-import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=eebe48c';
-import { Renderer } from './render.js?v=eebe48c';
-import { Renderer3D } from './render3d.js?v=eebe48c';
-import { rowKinds, ITEMS } from './themes.js?v=eebe48c';
-import { BASES } from './character.js?v=eebe48c';
-import { Input } from './input.js?v=eebe48c';
-import { Gamepads } from './gamepad.js?v=eebe48c';
-import { RaceClient, detectRaceServer } from './race.js?v=eebe48c';
-import { drawQr } from './qr.js?v=eebe48c';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=eebe48c';
-import { ipToCode, codeToAddress } from './racecode.js?v=eebe48c';
-import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=eebe48c';
-import { cleanLook } from './character.js?v=eebe48c';
-import { createAvatar } from './character.js?v=eebe48c';
-import { Customizer, displayName } from './customizer.js?v=eebe48c';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=eebe48c';
-import { AudioEngine } from './audio.js?v=eebe48c';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE } from './config.js?v=eebe48c';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=eebe48c';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=47aaafe';
+import { Renderer } from './render.js?v=47aaafe';
+import { Renderer3D } from './render3d.js?v=47aaafe';
+import { rowKinds, ITEMS } from './themes.js?v=47aaafe';
+import { BASES } from './character.js?v=47aaafe';
+import { Input } from './input.js?v=47aaafe';
+import { Gamepads } from './gamepad.js?v=47aaafe';
+import { RaceClient, detectRaceServer } from './race.js?v=47aaafe';
+import { drawQr } from './qr.js?v=47aaafe';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=47aaafe';
+import { ipToCode, codeToAddress } from './racecode.js?v=47aaafe';
+import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=47aaafe';
+import { cleanLook } from './character.js?v=47aaafe';
+import { createAvatar } from './character.js?v=47aaafe';
+import { Customizer, displayName } from './customizer.js?v=47aaafe';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=47aaafe';
+import { AudioEngine } from './audio.js?v=47aaafe';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE } from './config.js?v=47aaafe';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=47aaafe';
 import {
   loadSettings,
   saveSettings,
@@ -28,7 +28,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=eebe48c';
+} from './storage.js?v=47aaafe';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -1625,7 +1625,7 @@ function drawWheel() {
     ctx.font = '800 26px system-ui, -apple-system, "Segoe UI", sans-serif';
     // Met de inzet erin (extra pauze verdienen na overslaan: +10000, −2 ♥ …); lange tekst kleiner
     const label = game.wheelSegmentAt(i).short;
-    ctx.font = `800 ${label.length > 6 ? 21 : 26}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.font = `800 ${label.length > 8 ? 19 : label.length > 6 ? 21 : 26}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     ctx.fillText(label, r - 14, 1);
     ctx.restore();
   });
@@ -1658,14 +1658,14 @@ function showWheel({ score }) {
   const stake = game.wheelStakes ? game.wheelStake : 1;
   $('wheel-intro').textContent =
     stake > 1
-      ? `Je hebt ${score} punten! Je sloeg het rad over, dus nu staat er ${stake}× zoveel op het spel. Draaien of nog hoger inzetten?`
+      ? `Je hebt ${score} punten! Overgeslagen, dus snelheid en hartjes tellen nu sterker. Draaien of nog hoger inzetten?`
       : `Je hebt ${score} punten! Draai aan het rad voor een bonus of een straf, of sla over.`;
   $('wheel-stake').hidden = stake <= 1;
   $('wheel-stake').textContent = `Inzet ×${stake}`;
-  const next = Math.min(WHEEL_MAX_STAKE, stake * 2);
+  const next = Math.min(WHEEL_MAX_STAKE, stake + 1);
   $('wheel-skip').textContent = game.wheelStakes && next > stake ? `Overslaan (volgende keer ×${next})` : 'Overslaan';
   const levels = game.wheelSegmentAt(1).levels;
-  $('wheel-hint').textContent = `Groen = bonus, rood = straf. Sneller of langzamer verkeer duurt ${levels} levels.${game.wheelStakes ? ' Overslaan = volgende keer dubbele inzet.' : ''}`;
+  $('wheel-hint').textContent = `Groen = bonus, rood = straf. Sneller of langzamer verkeer duurt ${levels} levels.${game.wheelStakes ? ' Overslaan = volgende keer hogere inzet.' : ''}`;
   const result = $('wheel-result');
   result.textContent = '';
   result.className = 'wheel-result';
