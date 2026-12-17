@@ -1,22 +1,22 @@
-import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=4ef5228';
-import { Renderer } from './render.js?v=4ef5228';
-import { Renderer3D } from './render3d.js?v=4ef5228';
-import { rowKinds, ITEMS } from './themes.js?v=4ef5228';
-import { BASES } from './character.js?v=4ef5228';
-import { Input } from './input.js?v=4ef5228';
-import { Gamepads } from './gamepad.js?v=4ef5228';
-import { RaceClient, detectRaceServer } from './race.js?v=4ef5228';
-import { drawQr } from './qr.js?v=4ef5228';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=4ef5228';
-import { ipToCode, codeToAddress } from './racecode.js?v=4ef5228';
-import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=4ef5228';
-import { cleanLook } from './character.js?v=4ef5228';
-import { createAvatar } from './character.js?v=4ef5228';
-import { Customizer, displayName } from './customizer.js?v=4ef5228';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=4ef5228';
-import { AudioEngine } from './audio.js?v=4ef5228';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE, SPECIALS } from './config.js?v=4ef5228';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=4ef5228';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=49450a6';
+import { Renderer } from './render.js?v=49450a6';
+import { Renderer3D } from './render3d.js?v=49450a6';
+import { rowKinds, ITEMS } from './themes.js?v=49450a6';
+import { BASES } from './character.js?v=49450a6';
+import { Input } from './input.js?v=49450a6';
+import { Gamepads } from './gamepad.js?v=49450a6';
+import { RaceClient, detectRaceServer } from './race.js?v=49450a6';
+import { drawQr } from './qr.js?v=49450a6';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=49450a6';
+import { ipToCode, codeToAddress } from './racecode.js?v=49450a6';
+import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=49450a6';
+import { cleanLook } from './character.js?v=49450a6';
+import { createAvatar } from './character.js?v=49450a6';
+import { Customizer, displayName } from './customizer.js?v=49450a6';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=49450a6';
+import { AudioEngine } from './audio.js?v=49450a6';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE, SPECIALS } from './config.js?v=49450a6';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=49450a6';
 import {
   loadSettings,
   saveSettings,
@@ -28,7 +28,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=4ef5228';
+} from './storage.js?v=49450a6';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -102,7 +102,13 @@ for (const type of ['pointerdown', 'keydown']) {
 
 // --- Geluid, trillen en meldingen bij spelgebeurtenissen ---------------------------
 
-const VEHICLE_NAMES = { car: 'een auto', van: 'een bestelbus', truck: 'een vrachtwagen', motor: 'een motor', sport: 'een sportwagen', fire: 'de brandweer', ambulance: 'een ambulance', police: 'de politie', tractor: 'een trekker', bike: 'een fietser', bakfiets: 'een bakfiets', scooter: 'een snorfiets', dsi: 'de DSI', policemotor: 'een politiemotor', werkwagen: 'een werkwagen', pijlwagen: 'een pijlwagen', blade: 'het exceptioneel transport', begeleider: 'een begeleidingsauto', f1: 'een raceauto', ram: 'de Dodge RAM-rijder' };
+// Vijanden: melding als ze in beeld komen
+const ENEMY_TEXT = {
+  ram: ['🛻 Dodge RAM-rijder!', 'Wisselt steeds van baan en geeft zomaar gas'],
+  bmw: ['🚗 BMW-rijder!', 'Rijdt te hard, geen knipperlicht en haalt rechts in'],
+  candy: ['🍬 FREE CANDY-busje!', 'Raakt hij je, dan ben je meteen af'],
+};
+const VEHICLE_NAMES = { car: 'een auto', van: 'een bestelbus', truck: 'een vrachtwagen', motor: 'een motor', sport: 'een sportwagen', fire: 'de brandweer', ambulance: 'een ambulance', police: 'de politie', tractor: 'een trekker', bike: 'een fietser', bakfiets: 'een bakfiets', scooter: 'een snorfiets', dsi: 'de DSI', policemotor: 'een politiemotor', werkwagen: 'een werkwagen', pijlwagen: 'een pijlwagen', blade: 'het exceptioneel transport', begeleider: 'een begeleidingsauto', f1: 'een raceauto', ram: 'de Dodge RAM-rijder', bmw: 'de BMW-rijder', candy: 'het FREE CANDY-busje' };
 /** Naam van een rij voor schermlezers; hangt af van het wegtype (fietspad, berm, rijstrook n). */
 function rowName(row) {
   const kinds = rowKinds(game.params.theme);
@@ -155,9 +161,13 @@ function onGameEvent(type, data = {}) {
     vibrate([40, 30, 40]);
   }
   if (type === 'specialend') announce('De special is voorbij.');
-  if (type === 'ram' && game.state === 'playing') {
-    game.setMessage({ title: '🛻 Dodge RAM-rijder!', text: 'Wisselt steeds van baan en geeft zomaar gas', toast: true }, 2.0);
-    announce('Pas op: de Dodge RAM-rijder! Hij wisselt steeds van baan en geeft zomaar gas.');
+  if (ENEMY_TEXT[type] && game.state === 'playing') {
+    const [title, text] = ENEMY_TEXT[type];
+    game.setMessage({ title, text, toast: true }, 2.0);
+    announce(`Pas op: ${title.replace(/^\S+ /, '')} ${text}.`);
+  }
+  if (type === 'hit' && data.taken) {
+    game.setMessage({ title: '🍬 Meegenomen!', text: 'Het FREE CANDY-busje nam je mee… Je bent af.', toast: true }, 2.2);
   }
   if (type === 'nearmiss') {
     game.setMessage({ points: `+${data.points}`, title: 'Rakelings!', text: 'bijna geraakt', toast: true }, 1.0);
@@ -241,7 +251,7 @@ function syncSpecials() {
   const sp = e ? SPECIALS.find((s) => s.id === e.id) : null;
   const parts = [];
   if (sp) parts.push(`${sp.icon} ${Math.ceil(e.t)}`);
-  if (playing && game.shield) parts.push('🛡️');
+  if (playing && game.shield > 0) parts.push(`🛡️ ${Math.ceil(game.shield)}`);
   const text = parts.join('  ');
   const badge = $('special-badge');
   if (shown.special !== text) {
@@ -1694,7 +1704,7 @@ function drawWheel() {
     ctx.font = '800 26px system-ui, -apple-system, "Segoe UI", sans-serif';
     // Met de inzet erin (extra pauze verdienen na overslaan: +10000, −2 ♥ …); lange tekst kleiner
     const label = game.wheelSegmentAt(i).short;
-    ctx.font = `800 ${label.length > 8 ? 19 : label.length > 6 ? 21 : 26}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.font = `800 ${label.length > 10 ? 16 : label.length > 8 ? 19 : label.length > 6 ? 21 : 26}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     ctx.fillText(label, r - 14, 1);
     ctx.restore();
   });

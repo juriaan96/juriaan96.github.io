@@ -22,10 +22,10 @@ import {
   pickSpecial,
   levelParams,
   newRunSeed,
-} from './config.js?v=4ef5228';
-import { Traffic } from './traffic.js?v=4ef5228';
-import { THEMES, pickPlace } from './themes.js?v=4ef5228';
-import { Player } from './player.js?v=4ef5228';
+} from './config.js?v=49450a6';
+import { Traffic } from './traffic.js?v=49450a6';
+import { THEMES, pickPlace } from './themes.js?v=49450a6';
+import { Player } from './player.js?v=49450a6';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -40,7 +40,7 @@ const DUEL_HIT_PAUSE = 1.0; // samen spelen: zo lang ligt een geraakte speler pl
 const DUEL_WIN_PAUSE = 1.8; // feestje voordat het winnaarsscherm komt
 const DUEL_START_COLS = [3, 9];
 // Zware voertuigen drukken je plat; lichte laten je wegtollen
-const HEAVY = ['ram', 'truck', 'van', 'fire', 'ambulance', 'tractor', 'blade', 'werkwagen', 'pijlwagen'];
+const HEAVY = ['ram', 'candy', 'truck', 'van', 'fire', 'ambulance', 'tractor', 'blade', 'werkwagen', 'pijlwagen'];
 // Rakelings: een rijdend voertuig in jouw strook komt binnen NEAR_MISS_GAP vakje van je af, en het
 // loopt goed af. De punten krijg je zodra het weer NEAR_MISS_CLEAR weg is of jij uit de strook bent.
 const NEAR_MISS_GAP = 0.3;
@@ -51,7 +51,9 @@ const RACE_MAX_STEPS_PER_FRAME = 600; // inhalen in porties (10 s per beeld), zo
 const RACE_SYNC_EVERY = 300; // elke 5 s een vingerafdruk van het verkeer naar de server
 const ITEMS_PER_LEVEL = 3; // spulletjes om te verzamelen per level
 const ITEM_POINTS = 25; // × level
-const SHIELD_SAFE = 1.5; // s onkwetsbaar nadat het schild een aanrijding opving
+const TAKEN_PAUSE = 2.2; // s: "meegenomen" tonen voor het game over-scherm
+// Schild ving een aanrijding op: zo lang rijdt dát voertuig door je heen (de rest raakt je gewoon)
+const SHIELD_SAFE = 1.2;
 const WEATHER_NAMES = { rain: 'regen', fog: 'mist', night: 'nacht' };
 export const MAX_LEVEL = 30;
 
@@ -133,8 +135,9 @@ export class Game {
     this.items = []; // spulletjes om te verzamelen (zie placeItems)
     // Specials (?-blok): lopend effect { id, t (nog zoveel s), dur } en een schild voor de volgende aanrijding
     this.effect = null;
-    this.shield = false;
-    this.safeTimer = 0; // onkwetsbaar (na het schild)
+    this.shield = 0; // schild: nog zoveel s (0 = geen)
+    this.safeTimer = 0; // na het schild: zo lang kan safeFrom je niet raken
+    this.safeFrom = null;
     // Extra pauze verdienen: huidige beurt (1..3) en de vastgezette scores van eerdere beurten
     this.attempt = 1;
     this.banked = [];
@@ -154,9 +157,9 @@ export class Game {
     this.wheelStakeUsed = 1;
   }
 
-  /** Extra pauze verdienen: overslaan maakt de volgende keer spannender (hogere inzet). */
+  /** Overslaan maakt de volgende keer spannender (hogere inzet): gewoon spel en extra pauze verdienen. */
   get wheelStakes() {
-    return this.mode === 'pauze';
+    return this.mode === 'pauze' || this.mode === 'normal';
   }
 
   /** Vakje i van het rad met de huidige inzet (voor het tekenen en de uitslag). */
@@ -293,7 +296,7 @@ export class Game {
       this.player.startCol = typeof opts.startCol === 'number' ? opts.startCol : Math.floor(COLS / 2);
     }
     this.score = 0;
-    this.shield = false;
+    this.shield = 0;
     this.resetWheel();
     this.maxLives = mode === 'noncha' ? NONCHA_LIVES : START_LIVES;
     this.lives = this.maxLives;
@@ -309,7 +312,7 @@ export class Game {
     if (this.speedLevels > 0) this.speedLevels -= 1;
     this.traffic.speedFactor = this.raceSettings ? this.raceSettings.speed || 1 : this.speedBoost;
     this.traffic.race = this.raceSettings;
-    this.traffic.ramAllowed = this.specialsAllowed; // Dodge RAM-rijder: gewoon spel en extra pauze verdienen
+    this.traffic.enemiesAllowed = this.specialsAllowed; // vijanden: gewoon spel en extra pauze verdienen
     this.traffic.reset(this.level, this.mode === 'duel' || this.mode === 'race' ? 'normal' : this.mode, freshGame);
     // Online race: iedereen dezelfde plaats op het bord (vorige plaats telt dan niet mee)
     this.place = this.mode === 'race' ? pickPlace(this.params.theme, '', this.traffic.rng) : pickPlace(this.params.theme, this.place);
@@ -329,6 +332,7 @@ export class Game {
     this.hitBy = null;
     this.effect = null;
     this.safeTimer = 0;
+    this.safeFrom = null;
     this.placeItems();
     if (this.mode === 'race') {
       // Online race: wachten op het startsein van de server (zie raceGo). Het weer kiest het
@@ -505,7 +509,7 @@ export class Game {
     const skip = this.traffic.canChaos() ? [] : ['chaos'];
     const sp = id ? SPECIALS.find((s) => s.id === id) : pickSpecial(Math.random, skip);
     if (!sp) return null;
-    if (sp.id === 'shield') this.shield = true;
+    if (sp.id === 'shield') this.shield = sp.time; // los van andere specials (kan tegelijk)
     else if (sp.id === 'pileup') this.traffic.pileUp();
     else if (sp.id === 'chaos') {
       this.traffic.chaos = sp.time;
@@ -524,11 +528,18 @@ export class Game {
 
   /** Spook of net gered door het schild: het verkeer kan je niet raken. */
   get untouchable() {
-    return this.safeTimer > 0 || !!(this.effect && this.effect.id === 'ghost');
+    return !!(this.effect && this.effect.id === 'ghost');
   }
 
   updateEffect(dt) {
-    if (this.safeTimer > 0) this.safeTimer = Math.max(0, this.safeTimer - dt);
+    if (this.safeTimer > 0) {
+      this.safeTimer = Math.max(0, this.safeTimer - dt);
+      if (this.safeTimer === 0) this.safeFrom = null;
+    }
+    if (this.shield > 0) {
+      this.shield = Math.max(0, this.shield - dt);
+      if (this.shield === 0) this.onEvent('specialend', { id: 'shield' });
+    }
     if (!this.effect) return;
     this.effect.t -= dt;
     if (this.effect.t > 0) return;
@@ -616,7 +627,7 @@ export class Game {
     this.time += dt;
     // Noncha: tijdens de onthulling staat het verkeer stil, zodat je ziet wat je raakte.
     const frozen = this.state === 'hit' && this.mode === 'noncha';
-    // RAM-rijder: waar sta je? (hij geeft soms gas als je in zijn pad staat)
+    // Vijanden: waar sta je? (de RAM-rijder geeft gas als je in zijn pad staat, het busje zoekt je op)
     if (this.state === 'playing' && this.specialsAllowed && !this.untouchable) {
       const t = this.traffic.target || (this.traffic.target = { row: 0, x: 0 });
       t.row = this.player.row;
@@ -718,6 +729,8 @@ export class Game {
     const [xMin, xMax] = this.player.hitbox();
     if (this.untouchable) return; // spook: dwars door het verkeer (geen rakelings-punten)
     const vehicle = this.traffic.hitTest(this.player.row, xMin, xMax);
+    // Net door het schild opgevangen: dat voertuig rijdt door je heen (alleen dat ene)
+    if (vehicle && vehicle === this.safeFrom && this.safeTimer > 0) return;
     if (vehicle) this.hit(vehicle);
     else this.checkNearMiss(xMin, xMax);
   }
@@ -801,22 +814,26 @@ export class Game {
     this.nearMisses.clear(); // geraakt: geen rakelings-punten
     if (this.shield && this.mode !== 'race') {
       // Schild: deze aanrijding telt niet, en even onkwetsbaar om weg te komen
-      this.shield = false;
+      this.shield = 0;
       this.safeTimer = SHIELD_SAFE;
+      this.safeFrom = vehicle;
       this.onEvent('shieldhit', { vehicle });
       return;
     }
-    if (this.mode !== 'race') this.lives -= 1; // race: geen levens, alleen terug naar de start
+    // FREE CANDY-busje: je bent meteen af (meegenomen)
+    const taken = vehicle.type === 'candy' && this.mode !== 'race';
+    if (this.mode !== 'race') this.lives = taken ? 0 : this.lives - 1; // race: geen levens, alleen terug naar de start
     this.hitBy = vehicle;
     this.state = 'hit';
-    this.timer = this.mode === 'noncha' ? NONCHA_REVEAL : HIT_PAUSE;
+    this.timer = taken ? TAKEN_PAUSE : this.mode === 'noncha' ? NONCHA_REVEAL : HIT_PAUSE;
     this.hitDuration = this.timer;
-    // Aanrijdingseffect: zwaar voertuig = plat als een pannenkoek, licht voertuig = wegtollen.
-    this.hitStyle = HEAVY.includes(vehicle.type) ? 'flat' : 'spin';
+    // Aanrijdingseffect: zwaar voertuig = plat als een pannenkoek, licht voertuig = wegtollen,
+    // het busje = weg (meegenomen).
+    this.hitStyle = taken ? 'taken' : HEAVY.includes(vehicle.type) ? 'flat' : 'spin';
     const lane = this.traffic.laneByRow.get(this.player.row);
     this.hitDir = lane ? lane.dir : 1;
     this.moves = [];
-    this.onEvent('hit', { vehicle });
+    this.onEvent('hit', { vehicle, taken });
   }
 
   afterHit() {

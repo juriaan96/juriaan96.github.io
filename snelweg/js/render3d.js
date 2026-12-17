@@ -16,12 +16,12 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=4ef5228';
-import { drawCharacter } from './character.js?v=4ef5228';
-import { PLAYER_COLORS, shade } from './render.js?v=4ef5228';
-import { THEMES, rowKinds } from './themes.js?v=4ef5228';
-import { laneShift } from './traffic.js?v=4ef5228';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=4ef5228';
+import { COLS, ROWS } from './config.js?v=49450a6';
+import { drawCharacter } from './character.js?v=49450a6';
+import { PLAYER_COLORS, shade } from './render.js?v=49450a6';
+import { THEMES, rowKinds } from './themes.js?v=49450a6';
+import { laneShift } from './traffic.js?v=49450a6';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=49450a6';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
@@ -1510,6 +1510,7 @@ export class Renderer3D {
     const dyn = this.dynamic;
     dyn.reset();
     this.glows = [];
+    this.decals = []; // FREE CANDY-tekst op busjes (na de blokjes getekend)
     for (const lane of game.traffic.lanes) {
       for (const v of lane.vehicles) {
         if (v.x + v.length < -9 || v.x > COLS + 9) continue;
@@ -1556,6 +1557,27 @@ export class Renderer3D {
     this.drawQuads(tex, this.blob, [1, 1, 1, 1]);
     if (env.weather === 'night') this.drawLightPools(game, tex);
     if (env.weather === 'rain') this.drawRainGround(game, tex);
+
+    // FREE CANDY op de zijkant (naar de camera) en het dak van het busje
+    if (this.decals.length) {
+      const candy = this.canvasTex('candy-text', 256, 64, (ctx, w, h) => {
+        ctx.fillStyle = '#e11d48';
+        // Zo groot als past (breedte verschilt per lettertype)
+        let size = 46;
+        ctx.font = `900 ${size}px sans-serif`;
+        const wide = ctx.measureText('FREE CANDY').width;
+        if (wide > w - 16) size = Math.floor((size * (w - 16)) / wide);
+        ctx.font = `900 ${size}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('FREE CANDY', w / 2, h / 2 + 2);
+      });
+      for (const [x, z] of this.decals) {
+        this.quads.add([x, 0.42, z + 0.356], [1, 0, 0], [0, 1, 0], 1.3, 0.32);
+        this.quads.add([x, 0.806, z], [1, 0, 0], [0, 0, -1], 1.3, 0.32);
+      }
+      this.drawQuads(tex, candy, [1, 1, 1, 1]);
+    }
 
     // Blauwe gloed van zwaailichten
     if (this.glows.length) {
@@ -1773,7 +1795,7 @@ export class Renderer3D {
       // Alarmlichten knipperen
       for (const a of [L / 2 - 0.05, -L / 2 + 0.05]) for (const s of [-1, 1]) part(a - 0.05, a + 0.05, 0.3, 0.4, 0.1, rgb('#ffb020'), s * 0.3);
     }
-    if (!wreck && v.signal && Math.floor(this.time * 3) % 2 === 0) {
+    if (!wreck && v.signal && !v.signal.silent && Math.floor(this.time * 3) % 2 === 0) {
       // Knipperlicht aan de kant waar hij naartoe gaat (voor en achter)
       const side = (v.signal.side > 0 ? 1 : -1) * (v.type === 'motor' ? 0.14 : 0.33);
       for (const a of [L / 2 - 0.06, -L / 2 + 0.06]) part(a - 0.08, a + 0.08, 0.28, 0.42, 0.12, rgb('#ffb020'), side);
@@ -1822,10 +1844,31 @@ export class Renderer3D {
         part(L / 2 + 0.03, L / 2 + 0.09, 0.16, 0.52, 0.72, dark); // pushbar
         wheels([L / 2 - 0.42, -L / 2 + 0.42], 0.8, 0.26);
         lights(L / 2, -L / 2, 0.42, 0.52, 0.29);
-        if (v.ram && v.ram.boost > 0 && Math.floor(this.time * 12) % 2 === 0) {
+        if (v.enemy && v.enemy.boost > 0 && Math.floor(this.time * 12) % 2 === 0) {
           // Vol gas: knipperende vlammetjes uit de uitlaat
           this.glows.push([cx - f * (L / 2 + 0.15), 0.25, cz + 0.25]);
         }
+        break;
+      }
+      case 'bmw': {
+        // BMW-rijder: lage donkere sedan met getinte ruiten en een dubbele grille
+        const tint = rgb('#0d1117');
+        part(-L / 2, L / 2, 0.1, 0.38, 0.66, color);
+        part(-L / 2 + 0.3, L / 2 - 0.42, 0.38, 0.62, 0.58, tint);
+        part(-L / 2 + 0.34, L / 2 - 0.48, 0.62, 0.66, 0.6, color);
+        for (const sd of [-1, 1]) part(L / 2 - 0.01, L / 2 + 0.02, 0.18, 0.3, 0.1, rgb('#2a2d33'), sd * 0.08);
+        wheels([L / 2 - 0.32, -L / 2 + 0.32], 0.6);
+        lights(L / 2, -L / 2, 0.2, 0.28, 0.22);
+        break;
+      }
+      case 'candy': {
+        // Wit busje met FREE CANDY op de zijkant en het dak
+        part(-L / 2, L / 2, 0.1, 0.8, 0.7, color);
+        part(L / 2 - 0.02, L / 2 + 0.012, 0.44, 0.72, 0.6, glass);
+        part(L / 2 - 0.55, L / 2 - 0.12, 0.48, 0.72, 0.712, glass);
+        wheels([L / 2 - 0.35, -L / 2 + 0.35], 0.62);
+        lights(L / 2, -L / 2, 0.24, 0.34, 0.24);
+        if (!wreck) this.decals.push([cx - f * 0.25, cz]);
         break;
       }
       case 'van':
@@ -2201,6 +2244,7 @@ export class Renderer3D {
     const hop = Math.sin(p.moveT * Math.PI) * 0.3;
     const hit = this.hitInfo(game, p);
     if (!hit && p.flash > 0 && Math.floor(p.flash * 12) % 2 === 1) return;
+    if (hit && hit.style === 'taken') return; // meegenomen door het busje: weg
 
     const w = SPRITE_SCALE;
     const h = SPRITE_SCALE * SPR_HU;
@@ -2244,7 +2288,7 @@ export class Renderer3D {
     const ghost = mine && game.untouchable ? 0.4 + 0.15 * Math.sin((this.time || 0) * 10) : 1;
     this.quads.add(C, Rr, Ur, sw, sh);
     this.drawQuads(this.tex, this.spriteTexture(p, !!hit), [1, 1, 1, ghost]);
-    if (mine && game.shield) {
+    if (mine && game.shield > 0 && (game.shield > 2 || Math.floor(game.shield * 6) % 2 === 0)) {
       overlays.push(() => {
         const r = Math.max(sw, sh) * 0.62;
         this.quads.add(C, R, [0, Math.cos(this.pitch), -Math.sin(this.pitch)], r * 2, r * 2);

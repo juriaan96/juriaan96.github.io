@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=4ef5228';
+import { themeIdFor } from './themes.js?v=49450a6';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -54,6 +54,10 @@ VEHICLE_TYPES.begeleider = { length: 1.5, speed: 1, colors: ['#ffd60a'] };
 // Eindbaas: raceauto's op het circuit
 // Vijand: de Dodge RAM-rijder (grote pick-up die steeds van baan wisselt en zomaar gas geeft)
 VEHICLE_TYPES.ram = { length: 2.1, speed: 0.95, colors: ['#15171b', '#b91c1c', '#d9dde3', '#1e3a8a'] };
+// Vijand: de BMW-rijder (te hard, geen knipperlicht, wisselt vaak, haalt rechts in)
+VEHICLE_TYPES.bmw = { length: 1.6, speed: 1.0, colors: ['#111418', '#1e3a8a', '#e5e7eb', '#5b6470'] };
+// Vijand: wit busje met FREE CANDY op de zijkant (raakt hij je, dan ben je meteen af)
+VEHICLE_TYPES.candy = { length: 2.0, speed: 1.0, colors: ['#f4f5f2'] };
 VEHICLE_TYPES.f1 = { length: 1.6, speed: 1.15, colors: ['#dc2626', '#f97316', '#1d4ed8', '#16a34a', '#facc15', '#e5e7eb', '#111827', '#0ea5e9'] };
 export const TRANSPORT_CONVOY = ['begeleider', 'blade', 'begeleider'];
 
@@ -287,7 +291,7 @@ export function wheelSegment(seg, k = 1) {
   const faster = seg.speed > 1;
   out.speed = faster ? 1 + 0.25 * stake : WHEEL_SLOW[stake - 1];
   const pct = Math.round(Math.abs(out.speed - 1) * 100);
-  out.short = faster ? `+${pct}% snel` : `−${pct}% traag`;
+  out.short = faster ? `${pct}% sneller` : `${pct}% trager`; // geen + of −: "−40% traag" leest als sneller
   out.text = `Het verkeer rijdt ${WHEEL_SPEED_LEVELS} levels lang ${pct}% ${faster ? 'sneller' : 'langzamer'}${faster ? '…' : '!'}`;
   return out;
 }
@@ -298,9 +302,9 @@ export function wheelSegment(seg, k = 1) {
 export const SPECIAL_FROM_LEVEL = 2;
 export const SPECIAL_CHANCE = 0.6; // kans per level op een ?-blok
 export const SPECIALS = [
-  { id: 'freeze', icon: '❄️', name: 'Bevriezen!', text: 'Al het verkeer staat 4 tellen stil', good: true, time: 4, scale: 0, weight: 3 },
+  { id: 'freeze', icon: '❄️', name: 'Bevriezen!', text: 'Al het verkeer staat 2,5 tellen stil', good: true, time: 2.5, scale: 0, weight: 3 },
   { id: 'slow', icon: '🐌', name: 'Slowmotion!', text: 'Het verkeer rijdt 6 tellen half zo snel', good: true, time: 6, scale: 0.5, weight: 3 },
-  { id: 'shield', icon: '🛡️', name: 'Schild!', text: 'De volgende aanrijding kost geen hartje', good: true, weight: 3 },
+  { id: 'shield', icon: '🛡️', name: 'Schild!', text: '10 tellen lang kost een aanrijding geen hartje', good: true, time: 10, weight: 3 },
   { id: 'ghost', icon: '👻', name: 'Spook!', text: 'Je loopt 4 tellen dwars door het verkeer', good: true, time: 4, weight: 2 },
   { id: 'pileup', icon: '💥', name: 'Kettingbotsing!', text: 'Overal botst het verkeer op elkaar', good: false, weight: 2 },
   { id: 'ink', icon: '🦑', name: 'Inktvis!', text: 'Inktvlekken op je scherm', good: false, time: 4, weight: 2 },

@@ -1,8 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=4ef5228';
-import { drawCharacter } from './character.js?v=4ef5228';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=4ef5228';
-import { laneShift } from './traffic.js?v=4ef5228';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=4ef5228';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=49450a6';
+import { drawCharacter } from './character.js?v=49450a6';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=49450a6';
+import { laneShift } from './traffic.js?v=49450a6';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=49450a6';
 
 const C = {
   grass: '#5a9443',
@@ -853,6 +853,16 @@ export class Renderer {
       case 'ram':
         this.drawRam(v, L);
         break;
+      case 'bmw':
+        this.drawCar(v, L, 0.64, false);
+        // Brede dubbele grille voorop
+        fillRound(this.ctx, L / 2 - 0.09, -0.16, 0.08, 0.13, 0.03, '#2a2d33');
+        fillRound(this.ctx, L / 2 - 0.09, 0.03, 0.08, 0.13, 0.03, '#2a2d33');
+        break;
+      case 'candy':
+        this.drawCar(v, L, 0.74, true);
+        this.drawCandyText(L, lane.dir);
+        break;
       case 'van':
         this.drawCar(v, L, 0.72, true);
         break;
@@ -900,7 +910,7 @@ export class Renderer {
         ctx.fillRect(x, y, 0.08, 0.06);
       }
     }
-    if (!wreck && v.signal && Math.floor((this.time || 0) * 3) % 2 === 0) {
+    if (!wreck && v.signal && !v.signal.silent && Math.floor((this.time || 0) * 3) % 2 === 0) {
       // Knipperlicht aan de kant waar hij naartoe gaat (voor en achter), met een gloed
       const half = v.type === 'motor' ? 0.1 : 0.27;
       const y = v.signal.side > 0 ? half - 0.05 : -half - 0.05;
@@ -1479,13 +1489,27 @@ export class Renderer {
     ctx.fillRect(x0, -y0 - 0.17, 0.05, 0.11);
   }
 
+  /** FREE CANDY op het dak van het witte busje (altijd leesbaar, ook als hij naar links rijdt). */
+  drawCandyText(L, dir) {
+    const ctx = this.ctx;
+    ctx.save();
+    if (dir < 0) ctx.scale(-1, 1); // tekst niet gespiegeld
+    ctx.scale(0.01, 0.01); // tekst op 100× schaal (piepkleine lettergroottes gaan mis)
+    ctx.fillStyle = '#e11d48';
+    ctx.font = '900 21px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('FREE CANDY', dir < 0 ? 12 : -12, 1);
+    ctx.restore();
+  }
+
   /** Dodge RAM-rijder: brede pick-up met laadbak, chromen grille en een pushbar; rookt bij vol gas. */
   drawRam(v, L) {
     const ctx = this.ctx;
     const h = 0.82;
     const x0 = -L / 2;
     const y0 = -h / 2;
-    if (v.ram && v.ram.boost > 0) {
+    if (v.enemy && v.enemy.boost > 0) {
       // Vol gas: zwarte rookwolken uit de uitlaat
       const t = this.time || 0;
       for (let i = 0; i < 4; i++) {
@@ -1624,6 +1648,7 @@ export class Renderer {
 
     // Knipperen na het (her)verschijnen
     if (!hit && p.flash > 0 && Math.floor(p.flash * 12) % 2 === 1) return;
+    if (hit && hit.style === 'taken') return; // meegenomen door het busje: weg
     // Special: spook (doorzichtig) en schild (bel om je heen)
     const mine = p === game.player && game.specialsAllowed && !hit;
     const ghost = mine && game.untouchable;
@@ -1662,7 +1687,7 @@ export class Renderer {
     }
     ctx.restore();
 
-    if (mine && game.shield) {
+    if (mine && game.shield > 0 && (game.shield > 2 || Math.floor(game.shield * 6) % 2 === 0)) {
       ctx.save();
       ctx.fillStyle = 'rgba(120, 200, 255, 0.16)';
       ctx.strokeStyle = 'rgba(160, 220, 255, 0.9)';

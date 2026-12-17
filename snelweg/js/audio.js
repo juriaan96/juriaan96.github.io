@@ -298,6 +298,14 @@ export class AudioEngine {
         this.tone(147, t + 0.45, 0.6, { type: 'sawtooth', gain: 0.14, pan });
         this.tone(185, t + 0.45, 0.6, { type: 'sawtooth', gain: 0.1, pan });
         break;
+      case 'bmw': // BMW-rijder: korte felle toeter en een gierende motor
+        this.tone(520, t, 0.09, { type: 'square', gain: 0.1, pan });
+        this.tone(520, t + 0.13, 0.09, { type: 'square', gain: 0.1, pan });
+        this.tone(160, t + 0.2, 0.6, { type: 'sawtooth', endFreq: 420, gain: 0.08, pan });
+        break;
+      case 'candy': // FREE CANDY-busje: speeldoosdeuntje
+        [784, 659, 784, 659, 698, 587, 523].forEach((f, i) => this.tone(f, t + i * 0.16, 0.22, { type: 'sine', gain: 0.14, pan }));
+        break;
       case 'ramrev': // vol gas: brullende V8
         this.tone(70, t, 0.9, { type: 'sawtooth', endFreq: 210, gain: 0.2, pan });
         this.tone(105, t, 0.9, { type: 'square', endFreq: 300, gain: 0.07, pan });
