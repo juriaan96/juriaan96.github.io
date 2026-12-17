@@ -1,22 +1,22 @@
-import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=d31883a';
-import { Renderer } from './render.js?v=d31883a';
-import { Renderer3D } from './render3d.js?v=d31883a';
-import { rowKinds, ITEMS } from './themes.js?v=d31883a';
-import { BASES } from './character.js?v=d31883a';
-import { Input } from './input.js?v=d31883a';
-import { Gamepads } from './gamepad.js?v=d31883a';
-import { RaceClient, detectRaceServer } from './race.js?v=d31883a';
-import { drawQr } from './qr.js?v=d31883a';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=d31883a';
-import { ipToCode, codeToAddress } from './racecode.js?v=d31883a';
-import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=d31883a';
-import { cleanLook } from './character.js?v=d31883a';
-import { createAvatar } from './character.js?v=d31883a';
-import { Customizer, displayName } from './customizer.js?v=d31883a';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=d31883a';
-import { AudioEngine } from './audio.js?v=d31883a';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE, SPECIALS } from './config.js?v=d31883a';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=d31883a';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=dfa16c8';
+import { Renderer } from './render.js?v=dfa16c8';
+import { Renderer3D } from './render3d.js?v=dfa16c8';
+import { rowKinds, ITEMS } from './themes.js?v=dfa16c8';
+import { BASES } from './character.js?v=dfa16c8';
+import { Input } from './input.js?v=dfa16c8';
+import { Gamepads } from './gamepad.js?v=dfa16c8';
+import { RaceClient, detectRaceServer } from './race.js?v=dfa16c8';
+import { drawQr } from './qr.js?v=dfa16c8';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=dfa16c8';
+import { ipToCode, codeToAddress } from './racecode.js?v=dfa16c8';
+import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=dfa16c8';
+import { cleanLook } from './character.js?v=dfa16c8';
+import { createAvatar } from './character.js?v=dfa16c8';
+import { Customizer, displayName } from './customizer.js?v=dfa16c8';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=dfa16c8';
+import { AudioEngine } from './audio.js?v=dfa16c8';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS, WHEEL_MAX_STAKE, SPECIALS } from './config.js?v=dfa16c8';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=dfa16c8';
 import {
   loadSettings,
   saveSettings,
@@ -28,7 +28,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=d31883a';
+} from './storage.js?v=dfa16c8';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 

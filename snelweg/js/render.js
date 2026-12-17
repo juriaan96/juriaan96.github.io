@@ -1,8 +1,8 @@
-import { COLS, ROWS, ROW_FINISH } from './config.js?v=d31883a';
-import { drawCharacter } from './character.js?v=d31883a';
-import { THEMES, rowKinds, layoutFor } from './themes.js?v=d31883a';
-import { laneShift } from './traffic.js?v=d31883a';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=d31883a';
+import { COLS, ROWS, ROW_FINISH } from './config.js?v=dfa16c8';
+import { drawCharacter } from './character.js?v=dfa16c8';
+import { THEMES, rowKinds, layoutFor } from './themes.js?v=dfa16c8';
+import { laneShift } from './traffic.js?v=dfa16c8';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintFlag, paintCheckered, paintItem } from './signs.js?v=dfa16c8';
 
 const C = {
   grass: '#5a9443',
@@ -854,10 +854,7 @@ export class Renderer {
         this.drawRam(v, L);
         break;
       case 'bmw':
-        this.drawCar(v, L, 0.64, false);
-        // Brede dubbele grille voorop
-        fillRound(this.ctx, L / 2 - 0.09, -0.16, 0.08, 0.13, 0.03, '#2a2d33');
-        fillRound(this.ctx, L / 2 - 0.09, 0.03, 0.08, 0.13, 0.03, '#2a2d33');
+        this.drawBmw(v, L);
         break;
       case 'candy':
         this.drawCar(v, L, 0.74, true);
@@ -1487,6 +1484,37 @@ export class Renderer {
     ctx.fillStyle = C.taillight;
     ctx.fillRect(x0, y0 + 0.06, 0.05, 0.11);
     ctx.fillRect(x0, -y0 - 0.17, 0.05, 0.11);
+  }
+
+  /**
+   * BMW-rijder: lage sedan met lichtblauw-donkerblauw-rode racestrepen over de hele lengte,
+   * een grote niergrille en felle ringvormige koplampen ("angel eyes").
+   */
+  drawBmw(v, L) {
+    const ctx = this.ctx;
+    const h = 0.64;
+    this.drawCar(v, L, h, false);
+    const wsX = L / 2 - 0.55; // voorruit (zie drawCar)
+    const stripes = ['#38bdf8', '#1d4ed8', '#e11d48'];
+    for (let k = 0; k < 3; k++) {
+      ctx.fillStyle = stripes[k];
+      const y = -0.135 + k * 0.09;
+      ctx.fillRect(-L / 2 + 0.32, y, wsX + L / 2 - 0.32, 0.07); // dak en kofferbak
+      ctx.fillRect(wsX + 0.2, y, L / 2 - 0.1 - wsX - 0.2, 0.07); // motorkap
+    }
+    // Niergrille: twee grote verchroomde nieren met zwart gaas
+    for (const y of [-0.2, 0.02]) {
+      fillRound(ctx, L / 2 - 0.1, y, 0.1, 0.18, 0.04, '#d6dbe2');
+      fillRound(ctx, L / 2 - 0.085, y + 0.025, 0.07, 0.13, 0.03, '#111418');
+    }
+    // Angel eyes: witblauwe ringen in de hoeken
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 0.035;
+    for (const y of [-h / 2 + 0.11, h / 2 - 0.11]) {
+      ctx.beginPath();
+      ctx.arc(L / 2 - 0.09, y, 0.055, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   /** FREE CANDY op het dak van het witte busje (altijd leesbaar, ook als hij naar links rijdt). */

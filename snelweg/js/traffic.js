@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=d31883a';
-import { layoutFor } from './themes.js?v=d31883a';
+} from './config.js?v=dfa16c8';
+import { layoutFor } from './themes.js?v=dfa16c8';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -59,17 +59,25 @@ const SIGNAL_GIVE_UP = 1.5; // s extra wachten op ruimte (die achterligger maakt
 // knipperlicht; shift = s opschuiven), vol gas als jij in zijn pad staat (boost/rage), hoe vaak hij
 // jouw strook opzoekt (toPlayer), hoe dicht hij erop kleeft (gap) en hoe hard hij optrekt (accel).
 // rightPass: haalt rechts in (naar de strook verder van de middenberm).
+// hunt: stuurt naar jouw strook zolang je nog een eind voor hem staat (niet vlak voor je neus).
+// sprint: kans om zomaar vol gas te geven als zijn tempo verandert.
+// double: kans dat hij in één ruk twee stroken opschuift. Verder slingert hij steeds dezelfde kant
+// op over alle stroken tot de rand, en dan weer terug.
 export const ENEMIES = {
-  ram: { from: 3, weight: 4, speed: [0.5, 1.35], pace: [0.4, 1.3], change: [0.1, 0.6], signal: 0.25, shift: 0.35, boost: 2.3, rage: 0.55, toPlayer: 0.4, gap: 0.4, accel: 3 },
-  bmw: { from: 2, weight: 4, speed: [1.3, 1.65], pace: [0.6, 1.5], change: [0.15, 0.7], signal: 0, shift: 0.3, boost: 0, rage: 0, toPlayer: 0.15, gap: 0.25, accel: 3, rightPass: true },
-  candy: { from: 4, weight: 3, speed: [0.55, 0.9], pace: [0.8, 2], change: [0.6, 1.5], signal: 0.8, shift: 0.6, boost: 0, rage: 0, toPlayer: 0.75, gap: 1, accel: 1 },
+  ram: { from: 3, weight: 4, speed: [0.45, 1.2], pace: [0.4, 1.3], change: [0.05, 0.3], signal: 0.2, shift: 0.3, boost: 2.6, rage: 0.6, sprint: 0.5, hunt: true, toPlayer: 0, double: 0.45, gap: 0.4, accel: 5 },
+  bmw: { from: 2, weight: 4, speed: [1.3, 1.65], pace: [0.6, 1.5], change: [0.05, 0.3], signal: 0, shift: 0.26, boost: 0, rage: 0, sprint: 0, toPlayer: 0.15, double: 0.5, gap: 0.25, accel: 3, rightPass: true },
+  candy: { from: 4, weight: 3, speed: [0.55, 0.9], pace: [0.8, 2], change: [0.6, 1.5], signal: 0.8, shift: 0.6, boost: 0, rage: 0, sprint: 0, toPlayer: 0.75, double: 0, gap: 1, accel: 1 },
 };
 const ENEMY_FIRST = [2, 5]; // s tot de eerste vijand
 const ENEMY_DELAY = [4, 8]; // s tot de volgende vijand
 const ENEMY_MAX = 2; // hooguit zoveel tegelijk op de weg (van verschillende soorten)
-const ENEMY_BOOST_MAX = 13; // vakjes/s, nooit sneller
-const ENEMY_BOOST_TIME = [0.8, 1.6];
+const ENEMY_BOOST_MAX = 14; // vakjes/s, nooit sneller
+const ENEMY_BOOST_TIME = [1.2, 2.2];
 const ENEMY_SPOT = 7; // vakjes: zo ver vooruit ziet hij jou staan
+const ENEMY_NEAR = 2.5; // vakjes (plus wat hij tijdens het wisselen rijdt): zo dichtbij stuurt hij niet meer jouw strook in
+const DOUBLE_SHIFT = 1.4; // twee stroken opschuiven duurt zoveel keer langer
+const ENEMY_EARLY = 1.5; // vakjes vóór de rand van het beeld mag hij al van baan wisselen
+const ENEMY_HUNT_EARLY = 7; // ... en om jouw strook op te zoeken al zo ver ervoor
 const CHAOS_EVERY = 0.12; // baanwisselchaos: zo vaak gaan er nieuwe knipperlichten aan
 const CHAOS_PER_TICK = 3;
 const CHAOS_SIGNAL_HEAD = 0.5; // s: zo veel korter knipperen tijdens de chaos (wel altijd even knipperen)
@@ -85,6 +93,16 @@ export function laneShift(v) {
   if (!v.shift) return 0;
   const k = Math.min(1, v.shift.t / (v.shift.dur || SHIFT_TIME));
   return v.shift.dy * (1 - k * k * (3 - 2 * k));
+}
+
+/**
+ * In welke rij (t.o.v. zijn nieuwe strook) een wisselend voertuig nu het meest staat: 0 = de
+ * nieuwe strook; bij twee stroken in één ruk eerst de oude, dan de middelste, dan de nieuwe.
+ */
+function shiftRow(v) {
+  const s = laneShift(v);
+  const n = Math.floor(Math.abs(s) + SHIFT_HIT_HALF);
+  return s < 0 ? -n : n;
 }
 
 function pickWeighted(mix, rng) {
@@ -166,7 +184,7 @@ export class Traffic {
       this.params = Object.assign({}, this.params, { baseSpeed: this.params.baseSpeed * this.speedFactor });
     }
     this.level = level;
-    this.shifting = []; // voertuigen die nu van strook wisselen: { v, from }
+    this.shifting = []; // voertuigen die nu van strook wisselen: { v, from, to }
     this.chaos = 0;
     this.enemyOnRoad = false;
     this.laneChangeIn = Infinity; // pas na de opwarmtijd (zie onderaan)
@@ -310,52 +328,105 @@ export class Traffic {
     }
     if (foe.skid !== undefined) return; // botst al (kettingbotsing)
     // Snelheid: steeds anders, en (RAM) soms vol gas als jij in zijn pad staat
+    const t = this.target;
+    // Hoe ver staat de speler vóór hem (vakjes, negatief = achter hem)?
+    const ahead = t ? (lane.dir > 0 ? t.x - (foe.x + foe.length) : foe.x - t.x) : -99;
     if (e.boost > 0) {
       e.boost -= dt;
       foe.desired = Math.min(ENEMY_BOOST_MAX, e.base * cfg.boost);
+      if (e.boost <= 0) foe.desired = e.base * this.between(cfg.speed);
     } else {
       e.pace -= dt;
       if (e.pace <= 0) {
         e.pace = this.between(cfg.pace);
         foe.desired = e.base * this.between(cfg.speed);
+        // Zomaar ineens vol gas: alleen in beeld en met wat ruimte voor zich (anders zie je het niet)
+        const i = lane.vehicles.indexOf(foe);
+        const room = i > 0 ? gapBetween(lane.dir, lane.vehicles[i - 1], foe) : Infinity;
+        const inView = centre > 0 && centre < COLS && (lane.dir > 0 ? COLS - centre : centre) > 3;
+        if (cfg.sprint && inView && room > 4 && this.rng() < cfg.sprint) this.foeBoost(foe, lane, e, cfg, centre);
       }
-      const t = this.target;
       e.look -= dt;
       if (cfg.boost && t && e.look <= 0) {
         e.look = 0.25;
-        const ahead = lane.dir > 0 ? t.x - (foe.x + foe.length) : foe.x - t.x;
-        if (t.row === lane.row && ahead > -0.3 && ahead < ENEMY_SPOT && this.rng() < cfg.rage) {
-          e.boost = this.between(ENEMY_BOOST_TIME);
-          foe.desired = Math.min(ENEMY_BOOST_MAX, e.base * cfg.boost);
-          this.events.push({ type: 'ramrev', x: centre, row: lane.row });
-        }
+        if (t.row === lane.row && ahead > -0.3 && ahead < ENEMY_SPOT && this.rng() < cfg.rage) this.foeBoost(foe, lane, e, cfg, centre);
       }
     }
-    // Van baan wisselen, alleen in beeld. Hangt hij achter een tragere voorligger, dan wil hij
-    // meteen inhalen (de BMW-rijder liefst rechts).
-    if (centre < 0.5 || centre > COLS - 0.5) return;
+    // Van baan wisselen: in beeld, of als hij eraan komt al vlak voor de rand (jagen: iets eerder,
+    // zodat hij al in jouw strook het beeld in rijdt). Hangt hij achter een tragere voorligger,
+    // dan wil hij meteen inhalen (de BMW-rijder liefst rechts).
+    const before = lane.dir > 0 ? -centre : centre - COLS; // > 0: nog vóór het beeld
+    const leaving = lane.dir > 0 ? centre > COLS - 0.5 : centre < 0.5;
+    if (leaving || before > ENEMY_HUNT_EARLY) return;
     const i = lane.vehicles.indexOf(foe);
     const leader = i > 0 ? lane.vehicles[i - 1] : null;
     const stuck = leader && leader.speed < foe.desired - 0.3 && gapBetween(lane.dir, leader, foe) < 2.5;
     e.laneIn -= stuck ? dt * 4 : dt;
     if (e.laneIn > 0 || foe.signal || foe.shift) return;
+    // Tijdens knipperen en opschuiven rijdt hij nog een stuk door: zo dichtbij stuurt hij niet
+    // meer jouw strook in (hij moet je niet zomaar afrijden; je moet hem zien aankomen)
+    const near = foe.speed * (cfg.signal + cfg.shift * DOUBLE_SHIFT) + ENEMY_NEAR;
+    const tooNear = (row) => this.foeTooNear(foe, lane, row, near);
+    // Jagen: staat de speler verderop op zijn rijbaan, dan stuurt hij naar die strook (en blijft daar)
+    const hunt = cfg.hunt && t && ahead >= near && this.sameRoad(lane, t.row);
+    if (before > ENEMY_EARLY && !(hunt && t.row !== lane.row)) return; // gewoon slingeren doet hij in beeld
+    if (hunt && t.row === lane.row && !stuck) {
+      e.laneIn = 0.2;
+      return;
+    }
     const sides = [-1, 1].filter((side) => {
       const to = this.neighbourLane(lane, side);
-      return to && this.roomIn(to, foe, 0.15) >= 0;
+      return to && !tooNear(to.row) && this.roomIn(to, foe, 0.15) >= 0;
     });
     if (!sides.length) {
       e.laneIn = 0.1;
       return;
     }
-    const t = this.target;
     const toward = t ? Math.sign(t.row - lane.row) : 0;
-    const right = Math.sign(lane.row - this.layout.median) || 1; // rechts = verder van de middenberm
-    let side = sides[Math.floor(this.rng() * sides.length)];
+    const right = lane.dir; // rechts = verder van de middenberm (rechts rijden)
+    let side;
     if (cfg.rightPass && stuck && sides.indexOf(right) >= 0) side = right;
+    else if (hunt && sides.indexOf(toward) >= 0) side = toward;
     else if (toward && sides.indexOf(toward) >= 0 && this.rng() < cfg.toPlayer) side = toward;
+    else {
+      // Slingeren: steeds dezelfde kant op over alle stroken, aan de rand (of als het daar vol is) weer terug
+      if (sides.indexOf(e.sweep) < 0) e.sweep = sides.length > 1 ? sides[Math.floor(this.rng() * 2)] : sides[0];
+      side = e.sweep;
+    }
+    // Soms twee stroken in één ruk (niet voorbij of vlak voor de speler)
+    let lanes = 1;
+    const to = this.neighbourLane(lane, side);
+    const to2 = cfg.double && this.rng() < cfg.double ? this.neighbourLane(to, side) : null;
+    if (to2 && !tooNear(to2.row) && !(hunt && to.row === t.row)) lanes = 2;
     // signal 0: zonder knipperlicht (meteen erheen); anders even knipperen
-    foe.signal = cfg.signal ? { side, t: SIGNAL_TIME - cfg.signal } : { side, t: SIGNAL_TIME, silent: true };
+    foe.signal = cfg.signal ? { side, t: SIGNAL_TIME - cfg.signal, lanes } : { side, t: SIGNAL_TIME, silent: true, lanes };
     e.laneIn = this.between(cfg.change);
+  }
+
+  /** Zou vijand `foe` (in `lane`) de strook `row` van de speler binnen `near` vakjes vóór hem in sturen? */
+  foeTooNear(foe, lane, row, near) {
+    const t = this.target;
+    if (!t || row !== t.row) return false;
+    const ahead = lane.dir > 0 ? t.x - (foe.x + foe.length) : foe.x - t.x;
+    return ahead > -1.5 && ahead < near;
+  }
+
+  /** Vijand geeft vol gas (met brullende motor en rook). */
+  foeBoost(foe, lane, e, cfg, centre) {
+    e.boost = this.between(ENEMY_BOOST_TIME);
+    foe.desired = Math.min(ENEMY_BOOST_MAX, e.base * cfg.boost);
+    e.laneIn = Math.min(e.laneIn, 0.1); // zit er iemand voor hem, dan gaat hij er meteen omheen
+    this.events.push({ type: 'ramrev', x: centre, row: lane.row });
+  }
+
+  /** Ligt `row` op dezelfde rijbaan als `lane` (aaneengesloten rijstroken, zelfde richting)? */
+  sameRoad(lane, row) {
+    const step = Math.sign(row - lane.row);
+    for (let r = lane.row + step; step && r !== row + step; r += step) {
+      const l = this.laneByRow.get(r);
+      if (!l || l.kind !== 'road' || l.dir !== lane.dir) return false;
+    }
+    return true;
   }
 
   /** Nieuwe vijand: komt bij de volgende kans binnen in een (liefst brede) rijstrook. */
@@ -471,12 +542,29 @@ export class Traffic {
         if (sig.t < SIGNAL_TIME) continue;
         const to = this.neighbourLane(lane, sig.side);
         // Invoegen mag iets krapper (60% van de minimumafstand); de achterligger remt daarna af
-        const at = to && !(this.jam && this.jam.stop) && v.skid === undefined ? this.roomIn(to, v, this.chaos > 0 || v.enemy ? 0.2 : 0.6) : -1;
+        const tight = this.chaos > 0 || v.enemy ? 0.2 : 0.6;
+        // Vijand: niet (meer) jouw strook in als je inmiddels vlak voor hem staat
+        const near = v.enemy ? v.speed * ENEMIES[v.enemy.kind].shift * DOUBLE_SHIFT + ENEMY_NEAR : 0;
+        const tooNear = (l) => v.enemy && this.foeTooNear(v, lane, l.row, near);
+        if (to && tooNear(to)) {
+          v.signal = null;
+          continue;
+        }
+        let at = to && !(this.jam && this.jam.stop) && v.skid === undefined ? this.roomIn(to, v, tight) : -1;
         if (at >= 0) {
+          // Vijand: soms in één ruk twee stroken opschuiven (als de strook daarachter ook vrij is)
+          let dest = to;
+          const to2 = sig.lanes === 2 ? this.neighbourLane(to, sig.side) : null;
+          const at2 = to2 && !tooNear(to2) ? this.roomIn(to2, v, tight) : -1;
+          if (at2 >= 0) {
+            dest = to2;
+            at = at2;
+          }
           lane.vehicles.splice(lane.vehicles.indexOf(v), 1);
-          to.vehicles.splice(at, 0, v);
-          v.shift = { dy: lane.row - to.row, t: 0, dur: v.enemy ? ENEMIES[v.enemy.kind].shift : SHIFT_TIME };
-          this.shifting.push({ v, from: lane });
+          dest.vehicles.splice(at, 0, v);
+          const dur = v.enemy ? ENEMIES[v.enemy.kind].shift : SHIFT_TIME;
+          v.shift = { dy: lane.row - dest.row, t: 0, dur: dest === to ? dur : dur * DOUBLE_SHIFT };
+          this.shifting.push({ v, from: lane, to: dest });
         } else if (sig.t > SIGNAL_TIME + SIGNAL_GIVE_UP) {
           v.signal = null; // geen ruimte gevonden: knipperlicht uit
         }
@@ -850,7 +938,8 @@ export class Traffic {
       }
       let target = v.desired;
       let tooClose = false;
-      const safe = minGapTime * v.desired * (v.enemy ? ENEMIES[v.enemy.kind].gap : 1); // vijanden kleven
+      // Vijanden kleven (ook bij vol gas: dan remt hij pas vlak achter zijn voorligger)
+      const safe = v.enemy ? minGapTime * Math.min(v.desired, v.enemy.base) * ENEMIES[v.enemy.kind].gap : minGapTime * v.desired;
       if (i > 0) {
         const leader = vs[i - 1];
         const gap = gapBetween(lane.dir, leader, v);
@@ -946,14 +1035,15 @@ export class Traffic {
     // het meest in staat: eerst nog de oude, vanaf halverwege de nieuwe. Zo kan een auto die al van
     // je strook af is, je niet meer raken (en een auto die er nog niet is ook niet).
     for (const s of this.shifting || []) {
-      if (s.from.row !== row || Math.abs(laneShift(s.v)) < SHIFT_HIT_HALF) continue;
+      const off = shiftRow(s.v);
+      if (!off || s.from.row - s.v.shift.dy + off !== row) continue; // from.row − dy = nieuwe strook
       const v = s.v;
       if (v.x + VEHICLE_HIT_INSET < xMax && v.x + v.length - VEHICLE_HIT_INSET > xMin) return v;
     }
     const lane = this.laneByRow.get(row);
     if (!lane) return null;
     for (const v of lane.vehicles) {
-      if (v.shift && Math.abs(laneShift(v)) >= SHIFT_HIT_HALF) continue; // nog vooral in de oude strook
+      if (v.shift && shiftRow(v)) continue; // nog vooral in de oude (of middelste) strook
       if (v.x + VEHICLE_HIT_INSET < xMax && v.x + v.length - VEHICLE_HIT_INSET > xMin) return v;
     }
     return null;

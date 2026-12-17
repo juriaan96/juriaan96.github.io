@@ -22,10 +22,10 @@ import {
   pickSpecial,
   levelParams,
   newRunSeed,
-} from './config.js?v=d31883a';
-import { Traffic } from './traffic.js?v=d31883a';
-import { THEMES, pickPlace } from './themes.js?v=d31883a';
-import { Player } from './player.js?v=d31883a';
+} from './config.js?v=dfa16c8';
+import { Traffic } from './traffic.js?v=dfa16c8';
+import { THEMES, pickPlace } from './themes.js?v=dfa16c8';
+import { Player } from './player.js?v=dfa16c8';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen

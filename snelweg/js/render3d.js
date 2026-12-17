@@ -16,12 +16,12 @@
 //
 // Zelfde interface als Renderer (render.js): resize, draw, confetti, markTap, screenToGrid.
 
-import { COLS, ROWS } from './config.js?v=d31883a';
-import { drawCharacter } from './character.js?v=d31883a';
-import { PLAYER_COLORS, shade } from './render.js?v=d31883a';
-import { THEMES, rowKinds } from './themes.js?v=d31883a';
-import { laneShift } from './traffic.js?v=d31883a';
-import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=d31883a';
+import { COLS, ROWS } from './config.js?v=dfa16c8';
+import { drawCharacter } from './character.js?v=dfa16c8';
+import { PLAYER_COLORS, shade } from './render.js?v=dfa16c8';
+import { THEMES, rowKinds } from './themes.js?v=dfa16c8';
+import { laneShift } from './traffic.js?v=dfa16c8';
+import { paintUnlimited, paintRoundSign, paintUsSpeedSign, paintPlaceSign, paintCheckered, paintItem, FLAGS } from './signs.js?v=dfa16c8';
 
 // Camera kijkt zo schuin naar beneden: liggend schuin, staand (telefoon) steiler, zodat het
 // smalle scherm beter gevuld wordt.
@@ -1856,9 +1856,24 @@ export class Renderer3D {
         part(-L / 2, L / 2, 0.1, 0.38, 0.66, color);
         part(-L / 2 + 0.3, L / 2 - 0.42, 0.38, 0.62, 0.58, tint);
         part(-L / 2 + 0.34, L / 2 - 0.48, 0.62, 0.66, 0.6, color);
-        for (const sd of [-1, 1]) part(L / 2 - 0.01, L / 2 + 0.02, 0.18, 0.3, 0.1, rgb('#2a2d33'), sd * 0.08);
+        // Racestrepen lichtblauw-donkerblauw-rood: over motorkap, dak en kofferbak, en langs de zijkant
+        const stripes = [rgb('#38bdf8'), rgb('#1d4ed8'), rgb('#e11d48')];
+        for (let k = 0; k < 3; k++) {
+          const dz = (k - 1) * 0.09;
+          part(L / 2 - 0.42, L / 2, 0.38, 0.392, 0.07, stripes[k], dz);
+          part(-L / 2 + 0.34, L / 2 - 0.48, 0.66, 0.672, 0.07, stripes[k], dz);
+          part(-L / 2, -L / 2 + 0.3, 0.38, 0.392, 0.07, stripes[k], dz);
+          part(-L / 2 + 0.05, L / 2 - 0.05, 0.31 - k * 0.035, 0.345 - k * 0.035, 0.68, stripes[k]);
+        }
+        // Grote verchroomde niergrille en felle ringkoplampen
+        const chrome = rgb('#d6dbe2');
+        for (const sd of [-1, 1]) {
+          part(L / 2 - 0.01, L / 2 + 0.025, 0.14, 0.34, 0.13, chrome, sd * 0.08);
+          part(L / 2 + 0.02, L / 2 + 0.03, 0.17, 0.31, 0.08, rgb('#111418'), sd * 0.08);
+        }
         wheels([L / 2 - 0.32, -L / 2 + 0.32], 0.6);
-        lights(L / 2, -L / 2, 0.2, 0.28, 0.22);
+        lights(L / 2, -L / 2, 0.2, 0.3, 0.24);
+        for (const sd of [-1, 1]) part(L / 2 - 0.005, L / 2 + 0.02, 0.22, 0.28, 0.07, rgb('#e0f2fe'), sd * 0.24);
         break;
       }
       case 'candy': {

@@ -1,6 +1,6 @@
 // Vaste spelinstellingen. Alle posities en afmetingen zijn in grid-eenheden (1 = één vakje).
 
-import { themeIdFor } from './themes.js?v=d31883a';
+import { themeIdFor } from './themes.js?v=dfa16c8';
 
 export const COLS = 13;
 export const ROWS = 9;
@@ -55,7 +55,7 @@ VEHICLE_TYPES.begeleider = { length: 1.5, speed: 1, colors: ['#ffd60a'] };
 // Vijand: de Dodge RAM-rijder (grote pick-up die steeds van baan wisselt en zomaar gas geeft)
 VEHICLE_TYPES.ram = { length: 2.1, speed: 0.95, colors: ['#15171b', '#b91c1c', '#d9dde3', '#1e3a8a'] };
 // Vijand: de BMW-rijder (te hard, geen knipperlicht, wisselt vaak, haalt rechts in)
-VEHICLE_TYPES.bmw = { length: 1.6, speed: 1.0, colors: ['#111418', '#1e3a8a', '#e5e7eb', '#5b6470'] };
+VEHICLE_TYPES.bmw = { length: 1.6, speed: 1.0, colors: ['#111418', '#f1f3f5', '#4b5563', '#1f2937'] }; // met racestrepen (zie render.js)
 // Vijand: wit busje met FREE CANDY op de zijkant (raakt hij je, dan ben je meteen af)
 VEHICLE_TYPES.candy = { length: 2.0, speed: 1.0, colors: ['#f4f5f2'] };
 VEHICLE_TYPES.f1 = { length: 1.6, speed: 1.15, colors: ['#dc2626', '#f97316', '#1d4ed8', '#16a34a', '#facc15', '#e5e7eb', '#111827', '#0ea5e9'] };
