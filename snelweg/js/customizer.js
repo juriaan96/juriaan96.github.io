@@ -17,8 +17,8 @@ import {
   paintAvatar,
   paintFull,
   isBaseUnlocked,
-} from './character.js?v=c622a5f';
-import { ITEMS } from './themes.js?v=c622a5f';
+} from './character.js?v=4cb7c2f';
+import { ITEMS } from './themes.js?v=4cb7c2f';
 import {
   loadProfiles,
   saveProfile,
@@ -28,8 +28,8 @@ import {
   loadCollection,
   MAX_PROFILES,
   NAME_MAX_LENGTH,
-} from './storage.js?v=c622a5f';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=c622a5f';
+} from './storage.js?v=4cb7c2f';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=4cb7c2f';
 
 const DELETE_CONFIRM_MS = 4000;
 

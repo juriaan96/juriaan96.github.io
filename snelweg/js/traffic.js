@@ -9,8 +9,8 @@ import {
   SPAWN_MARGIN,
   VEHICLE_HIT_INSET,
   levelParams,
-} from './config.js?v=c622a5f';
-import { layoutFor } from './themes.js?v=c622a5f';
+} from './config.js?v=4cb7c2f';
+import { layoutFor } from './themes.js?v=4cb7c2f';
 
 const ACCEL = 3; // vakjes/s², optrekken
 const BRAKE = 8; // vakjes/s², afremmen
@@ -126,6 +126,14 @@ export class Traffic {
    */
   reset(level, mode = 'normal', freshGame = true) {
     this.params = levelParams(level, mode, this.race);
+    if (freshGame) {
+      // Nieuw spel: niets meenemen uit het vorige spel. Online race: anders loopt het verkeer
+      // uit elkaar, want niet elk scherm rekende het vorige spel even lang door.
+      this.nextEmergencyType = null;
+      this.lastTransportDir = 0;
+      this.paused = null;
+      this.events.length = 0;
+    }
     // Rad van fortuin (game.js): alles een tijdje sneller of langzamer. De gaten blijven in tijd
     // gelijk (zie minGapTime), dus oversteken blijft mogelijk.
     if (this.speedFactor && this.speedFactor !== 1) {

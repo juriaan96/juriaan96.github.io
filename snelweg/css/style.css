@@ -1660,6 +1660,69 @@ html.smartboard .settings input[type='checkbox'] {
   font-variant-numeric: tabular-nums;
 }
 
+/* Blokkeren: eerst "Ban", na een tik "Zeker?" (rood), dan pas echt */
+.rp-ban {
+  flex: none;
+  min-width: 2.6rem;
+  height: 1.6rem;
+  margin-left: 0.2rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rp-ban.armed {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+
+.rp-flag {
+  margin-left: 0.3rem;
+  cursor: help;
+}
+
+.rh-ready {
+  margin: 0.3rem 0 0;
+}
+
+.rh-banned ul {
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rh-banned li {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.15rem 0.25rem;
+  color: var(--muted);
+}
+
+.rh-banned[hidden] {
+  display: none;
+}
+
+.race-ready {
+  margin-top: 0.8rem;
+}
+
+.race-ready[aria-pressed='true'] {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #111;
+}
+
 .rp-kick {
   flex: none;
   width: 1.6rem;
@@ -1798,6 +1861,14 @@ html.smartboard .settings input[type='checkbox'] {
   font: inherit;
   font-size: 1rem;
   cursor: pointer;
+}
+
+/* Versie onderaan de race-schermen (iedereen hoort hetzelfde nummer te hebben) */
+.race-version {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
 }
 
 .rh-settings label[hidden] {

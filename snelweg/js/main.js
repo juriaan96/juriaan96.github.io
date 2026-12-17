@@ -1,22 +1,22 @@
-import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=c622a5f';
-import { Renderer } from './render.js?v=c622a5f';
-import { Renderer3D } from './render3d.js?v=c622a5f';
-import { rowKinds, ITEMS } from './themes.js?v=c622a5f';
-import { BASES } from './character.js?v=c622a5f';
-import { Input } from './input.js?v=c622a5f';
-import { Gamepads } from './gamepad.js?v=c622a5f';
-import { RaceClient, detectRaceServer } from './race.js?v=c622a5f';
-import { drawQr } from './qr.js?v=c622a5f';
-import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=c622a5f';
-import { ipToCode, codeToAddress } from './racecode.js?v=c622a5f';
-import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=c622a5f';
-import { cleanLook } from './character.js?v=c622a5f';
-import { createAvatar } from './character.js?v=c622a5f';
-import { Customizer, displayName } from './customizer.js?v=c622a5f';
-import { FaceEditor, loadImageFile } from './face-editor.js?v=c622a5f';
-import { AudioEngine } from './audio.js?v=c622a5f';
-import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=c622a5f';
-import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=c622a5f';
+import { Game, MAX_LEVEL, raceStartCol } from './game.js?v=4cb7c2f';
+import { Renderer } from './render.js?v=4cb7c2f';
+import { Renderer3D } from './render3d.js?v=4cb7c2f';
+import { rowKinds, ITEMS } from './themes.js?v=4cb7c2f';
+import { BASES } from './character.js?v=4cb7c2f';
+import { Input } from './input.js?v=4cb7c2f';
+import { Gamepads } from './gamepad.js?v=4cb7c2f';
+import { RaceClient, detectRaceServer } from './race.js?v=4cb7c2f';
+import { drawQr } from './qr.js?v=4cb7c2f';
+import { isBlockedName, BLOCKED_NAME_TEXT } from './namefilter.js?v=4cb7c2f';
+import { ipToCode, codeToAddress } from './racecode.js?v=4cb7c2f';
+import { RACE_MAPS, RACE_WEATHER, RACE_SPEEDS, RACE_LEVEL_MIN, RACE_LEVEL_MAX, raceMapName } from './racesettings.js?v=4cb7c2f';
+import { cleanLook } from './character.js?v=4cb7c2f';
+import { createAvatar } from './character.js?v=4cb7c2f';
+import { Customizer, displayName } from './customizer.js?v=4cb7c2f';
+import { FaceEditor, loadImageFile } from './face-editor.js?v=4cb7c2f';
+import { AudioEngine } from './audio.js?v=4cb7c2f';
+import { pauzeMinutes, PAUZE_ATTEMPTS, PAUZE_MAX_MINUTES, PAUZE_POINTS_PER_MINUTE, WHEEL_SEGMENTS } from './config.js?v=4cb7c2f';
+import { breakIntro, breakResult, nextBreak, earlierStart, clock } from './schedule.js?v=4cb7c2f';
 import {
   loadSettings,
   saveSettings,
@@ -28,7 +28,7 @@ import {
   StorageError,
   NAME_MAX_LENGTH,
   addToCollection,
-} from './storage.js?v=c622a5f';
+} from './storage.js?v=4cb7c2f';
 
 // --- Noncha: "even kijken" (elke paar seconden kort het speelveld zien) -----------------
 
@@ -452,6 +452,10 @@ const actions = {
   race: () => openRaceJoin(),
   'race-leave': () => leaveRace(),
   'rh-start': () => race.send({ t: 'start', level: raceUi.level }),
+  'race-ready': () => {
+    const me = raceUi.lobby && raceUi.lobby.players.find((p) => p.id === raceUi.myId);
+    race.send({ t: 'ready', on: !(me && me.ready) });
+  },
   'rh-stop': () => race.send({ t: 'stop' }),
   'rh-reset': () => race.send({ t: 'resetWins' }),
   'rh-level-down': () => setRaceLevel(raceUi.level - 1),
@@ -854,6 +858,10 @@ const raceUi = {
 };
 
 const race = new RaceClient({ onMessage: onRaceMessage, onStatus: onRaceStatus });
+// Controle: elke 5 s een vingerafdruk van het verkeer; de server vergelijkt die met het digibord
+game.onRaceSync = (step, hash) => {
+  if (game.mode === 'race' && race.open) race.send({ t: 'sync', round: game.raceRound, step, hash, rtt: Math.round(race.bestRtt) });
+};
 
 function ghostColor(id) {
   return GHOST_COLORS[(id - 1) % GHOST_COLORS.length];
@@ -910,9 +918,19 @@ function raceAddressFromForm() {
  * Draait dit scherm oudere code dan de server (pagina stond al open vóór een update en de server
  * is herstart)? Dan herladen en meteen weer meedoen, anders speelt het met andere regels.
  */
+/** Versie onderaan de race-schermen: zo zie je of iedereen dezelfde code heeft. */
+function raceVersionText() {
+  const build = pageBuild();
+  return build ? `versie ${build.slice(0, 6)}` : '';
+}
+
+function pageBuild() {
+  return document.documentElement.getAttribute('data-build') || '';
+}
+
 function checkRaceBuild(build) {
-  const mine = document.documentElement.getAttribute('data-build');
-  if (!build || !mine || build === mine) return false;
+  // Geen eigen versie: de pagina kwam van een oudere server (van vóór de versiecontrole)
+  if (!build || build === pageBuild()) return false;
   const KEY = 'snelweg-oversteken:race-reload';
   try {
     if (sessionStorage.getItem(KEY) === build) return false; // al eens geprobeerd: niet blijven herladen
@@ -967,7 +985,7 @@ $('race-join').addEventListener('submit', (e) => {
   $('race-status').textContent = 'Verbinden…';
   $('race-sub').textContent = '';
   $('race-players').textContent = '';
-  race.connect(() => ({ t: 'join', client: race.id, name: raceUi.name, look: raceLook() }));
+  race.connect(() => ({ t: 'join', client: race.id, name: raceUi.name, look: raceLook(), build: pageBuild() }));
   $('race-leave').focus();
 });
 
@@ -1003,7 +1021,7 @@ function openRaceHost(key) {
   showHostKeyForm(null);
   $('rh-conn').textContent = 'Verbinden met de server…';
   show('racehost');
-  race.connect(() => ({ t: 'host', key: raceUi.hostKey }));
+  race.connect(() => ({ t: 'host', key: raceUi.hostKey, build: pageBuild() }));
 }
 
 /** Hostcode vragen (text = melding), of met null het formulier weer verbergen. */
@@ -1060,10 +1078,10 @@ fillRaceSelect('rh-speed', RACE_SPEEDS);
 function sendRaceSettings() {
   race.send({
     t: 'settings',
-    settings: { map: $('rh-map').value, weather: $('rh-weather').value, speed: Number($('rh-speed').value), works: $('rh-works').checked },
+    settings: { map: $('rh-map').value, weather: $('rh-weather').value, speed: Number($('rh-speed').value), works: $('rh-works').checked, selfStart: $('rh-selfstart').checked },
   });
 }
-for (const id of ['rh-map', 'rh-weather', 'rh-speed', 'rh-works']) $(id).addEventListener('change', sendRaceSettings);
+for (const id of ['rh-map', 'rh-weather', 'rh-speed', 'rh-works', 'rh-selfstart']) $(id).addEventListener('change', sendRaceSettings);
 
 /** Instellingen van de server op het hostscherm zetten (niet tijdens een ronde aan te passen). */
 function showRaceSettings(lobby, racing) {
@@ -1073,8 +1091,10 @@ function showRaceSettings(lobby, racing) {
     $('rh-weather').value = s.weather;
     $('rh-speed').value = String(s.speed);
     $('rh-works').checked = !!s.works;
+    $('rh-selfstart').checked = s.selfStart !== false;
   }
-  for (const id of ['rh-map', 'rh-weather', 'rh-speed', 'rh-works']) $(id).disabled = racing;
+  $('rh-selfstart').closest('label').hidden = !s; // oude server: kan niet
+  for (const id of ['rh-map', 'rh-weather', 'rh-speed', 'rh-works', 'rh-selfstart']) $(id).disabled = racing;
   // Wegwerkzaamheden kunnen niet op een weg met één rijstrook of op het circuit
   const map = $('rh-map').value;
   $('rh-works').closest('label').hidden = map === 'nl80' || map === 'be90' || map === 'circuit';
@@ -1101,6 +1121,7 @@ function onRaceMessage(m) {
   switch (m.t) {
     case 'hosted': {
       if (checkRaceBuild(m.build)) return;
+      $('rh-version').textContent = raceVersionText();
       const url = raceJoinUrl(m);
       $('rh-url').textContent = url.replace(/^https?:\/\//, '');
       drawQr($('rh-qr'), url);
@@ -1113,6 +1134,7 @@ function onRaceMessage(m) {
     }
     case 'welcome':
       if (checkRaceBuild(m.build)) return;
+      $('race-version').textContent = raceVersionText();
       raceUi.myId = m.id;
       break;
     case 'lobby':
@@ -1120,6 +1142,7 @@ function onRaceMessage(m) {
       if (raceUi.role === 'host') {
         raceUi.level = m.level;
         renderRaceHost();
+        if (m.phase === 'countdown' || m.phase === 'race') renderRaceLive(); // bijv. een nieuwe ⚠
       } else renderRaceWait();
       syncGhostList();
       checkRaceStillRunning(m);
@@ -1165,7 +1188,7 @@ function onRaceMessage(m) {
       resetRaceState();
       raceUi.role = 'player';
       openRaceJoin();
-      $('race-conn').textContent = 'Je bent uit de race gehaald.';
+      $('race-conn').textContent = m.ban ? 'Je bent geblokkeerd voor deze race.' : 'Je bent uit de race gehaald.';
       break;
     case 'error':
       if (raceUi.role === 'host') {
@@ -1176,6 +1199,17 @@ function onRaceMessage(m) {
           return;
         }
         $('rh-conn').textContent = m.text;
+      } else if (m.code === 'cheat') {
+        // Anti-valsspelen: deze finish telt niet
+        game.setMessage({ title: 'Telt niet', text: m.text, toast: true }, 3.5);
+        return;
+      } else if (m.code === 'banned') {
+        race.close();
+        resetRaceState();
+        raceUi.role = 'player';
+        openRaceJoin();
+        $('race-conn').textContent = m.text;
+        return;
       } else if (m.code === 'name') {
         // Naam geweigerd door de server: terug naar het naamveld
         race.close();
@@ -1308,7 +1342,7 @@ function backToRaceLobby() {
   } else if (raceUi.role === 'player' && RACE_PLAY_SCREENS.indexOf(current) >= 0) {
     show('race', { focus: false });
     renderRaceWait();
-    $('race-leave').focus({ preventScroll: true });
+    ($('race-ready').hidden ? $('race-leave') : $('race-ready')).focus({ preventScroll: true });
   }
 }
 
@@ -1352,6 +1386,19 @@ function renderRaceWait() {
     sub.textContent = 'Wachten tot de race begint…';
   }
   renderStandings($('race-players'), lobby.players, raceUi.myId);
+  // Knop "Klaar": iedereen klaar = de volgende ronde begint (als het digibord dat toestaat)
+  const between = lobby.phase !== 'countdown' && lobby.phase !== 'race';
+  const readyBtn = $('race-ready');
+  readyBtn.hidden = !(me && between && lobby.settings && lobby.settings.selfStart);
+  if (me) {
+    readyBtn.setAttribute('aria-pressed', me.ready ? 'true' : 'false');
+    readyBtn.textContent = me.ready ? 'Klaar! ✔ (tik om terug te nemen)' : 'Klaar voor de volgende ronde';
+  }
+  if (me && between && !readyBtn.hidden) {
+    const online = lobby.players.filter((p) => p.online);
+    const ready = online.filter((p) => p.ready).length;
+    sub.textContent = `${ready} van ${online.length} klaar · iedereen klaar = de ronde begint`;
+  }
 }
 
 function renderStandings(ol, players, myId) {
@@ -1367,6 +1414,15 @@ function renderStandings(ol, players, myId) {
     name.className = 'rp-name';
     name.textContent = p.name;
     const wins = document.createElement('span');
+    // Klaar voor de volgende ronde, en (alleen op het digibord) verdacht
+    if (p.ready) name.textContent += ' ✔';
+    if (p.flag && myId === -1) {
+      const flagEl = document.createElement('span');
+      flagEl.className = 'rp-flag';
+      flagEl.textContent = '🚩';
+      flagEl.title = `Verdacht: ${p.flag}`;
+      name.appendChild(flagEl);
+    }
     wins.className = 'rp-wins';
     wins.textContent = p.wins ? `${p.wins} 🏆` : '';
     li.append(dot, name, wins);
@@ -1397,8 +1453,48 @@ function renderRaceHost() {
     btn.title = `${sorted[i].name} verwijderen`;
     btn.setAttribute('aria-label', `${sorted[i].name} verwijderen`);
     btn.addEventListener('click', () => race.send({ t: 'kick', id: sorted[i].id }));
-    li.appendChild(btn);
+    // Blokkeren: twee keer tikken (tegen per ongeluk op het digibord)
+    const ban = document.createElement('button');
+    ban.type = 'button';
+    ban.className = 'rp-ban';
+    ban.textContent = 'Ban';
+    ban.title = `${sorted[i].name} blokkeren (kan niet meer meedoen met dit apparaat)`;
+    ban.setAttribute('aria-label', `${sorted[i].name} blokkeren`);
+    ban.addEventListener('click', () => {
+      if (!ban.classList.contains('armed')) {
+        ban.classList.add('armed');
+        ban.textContent = 'Zeker?';
+        setTimeout(() => {
+          ban.classList.remove('armed');
+          ban.textContent = 'Ban';
+        }, 3000);
+        return;
+      }
+      race.send({ t: 'ban', id: sorted[i].id });
+    });
+    li.append(ban, btn);
   });
+  // Klaar voor de volgende ronde
+  const ready = lobby.players.filter((p) => p.online && p.ready).length;
+  const selfStart = lobby.settings && lobby.settings.selfStart;
+  $('rh-ready').textContent = !racing && online && ready ? `${ready} van ${online} klaar${selfStart ? ' · iedereen klaar = de ronde begint vanzelf' : ''}` : '';
+  // Geblokkeerde spelers, met opheffen
+  const banned = lobby.banned || [];
+  $('rh-banned').hidden = !banned.length;
+  const list = $('rh-banned-list');
+  list.textContent = '';
+  for (const b of banned) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = b.name;
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'btn small';
+    undo.textContent = 'Opheffen';
+    undo.addEventListener('click', () => race.send({ t: 'unban', key: b.key }));
+    li.append(name, undo);
+    list.appendChild(li);
+  }
   if (!racing) {
     screens.racehost.classList.remove('is-racing');
     $('rh-live').hidden = true;
@@ -1424,7 +1520,8 @@ function renderRaceLive() {
     const li = document.createElement('li');
     const name = document.createElement('span');
     name.className = 'rl-name';
-    name.textContent = r.p.name + (r.hit ? ' 💥' : '');
+    name.textContent = r.p.name + (r.hit ? ' 💥' : '') + (r.p.desync ? ' ⚠' : '') + (r.p.flag ? ' 🚩' : '');
+    if (r.p.desync) name.title = 'Het verkeer loopt bij deze speler anders dan op het digibord';
     const bar = document.createElement('span');
     bar.className = 'rl-bar';
     const fill = document.createElement('span');
@@ -1459,7 +1556,7 @@ function updateRace(dt) {
   const key = `${p.col},${p.row},${hit}`;
   if (key === raceUi.lastPos) return;
   raceUi.lastPos = key;
-  race.send({ t: 'pos', col: p.col, row: p.row, start: game.layout.start, hit });
+  race.send({ t: 'pos', col: p.col, row: p.row, start: game.layout.start, hit, ms: Math.round(performance.now()) });
 }
 
 // Komt het spel van de race-server? Dan "Online race" in plaats van noncha.

@@ -3,9 +3,9 @@
 
 const RECONNECT_MIN = 500;
 const RECONNECT_MAX = 4000;
-const SYNC_FAST = 6; // eerste metingen snel achter elkaar
-const SYNC_EVERY = 5000; // daarna elke 5 s
-const SYNC_SAMPLES = 12; // laatste metingen bewaren
+const SYNC_FAST = 20; // eerste metingen snel achter elkaar (wifi van telefoons is soms traag wakker)
+const SYNC_EVERY = 2000; // daarna elke 2 s
+const SYNC_SAMPLES = 40; // laatste metingen bewaren (de snelste telt)
 
 /** Is er een race-server? (vraagt /race-info op bij de server die dit spel leverde) */
 export function detectRaceServer() {
@@ -53,6 +53,7 @@ export class RaceClient {
     this.id = clientId();
     // Klok van de server: serverNow() = performance.now() + offset (in ms)
     this.offset = null;
+    this.bestRtt = -1; // kortste rondreis (ms): hoe nauwkeurig de klok is
     this.samples = [];
     this.syncTimer = 0;
   }
@@ -85,6 +86,7 @@ export class RaceClient {
     let best = this.samples[0];
     for (const s of this.samples) if (s.rtt < best.rtt) best = s;
     this.offset = best.offset;
+    this.bestRtt = best.rtt;
   }
 
   get open() {

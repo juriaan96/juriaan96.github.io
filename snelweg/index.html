@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0f1216" />
     <title>Snelweg Oversteken</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/style.css?v=c622a5f" />
+    <link rel="stylesheet" href="css/style.css?v=4cb7c2f" />
     <script>
       // Startcontrole (bewust geen module en oude syntax): als het spel niet opstart, bijvoorbeeld
       // in een verouderde browser op een digibord, tonen we een duidelijke melding met de
@@ -38,7 +38,7 @@
         setTimeout(report, 8000);
       })();
     </script>
-    <script type="module" src="js/main.js?v=c622a5f"></script>
+    <script type="module" src="js/main.js?v=4cb7c2f"></script>
   </head>
   <body>
     <div id="app">
@@ -99,7 +99,7 @@
       </div>
 
       <!-- Versie en pushtijd (bij het live zetten ingevuld door het deploy-script) -->
-      <div id="version" class="version" aria-hidden="true">versie c622a5f · 15-12-2026 13:55</div>
+      <div id="version" class="version" aria-hidden="true">versie 4cb7c2f · 17-12-2026 10:22</div>
 
       <!-- Meldingen voor schermlezers (onzichtbaar) -->
       <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -380,8 +380,10 @@
             <p id="race-status" class="big"></p>
             <p id="race-sub" class="note race-sub"></p>
             <ol id="race-players" class="race-players" aria-label="Stand"></ol>
+            <button type="button" class="btn primary race-ready" data-action="race-ready" id="race-ready" aria-pressed="false" hidden>Klaar voor de volgende ronde</button>
           </div>
           <p id="race-conn" class="status" role="status" aria-live="polite"></p>
+          <p id="race-version" class="race-version"></p>
           <nav class="menu">
             <button type="button" class="btn" data-action="race-host" id="race-host-btn" hidden>Openen als digibord</button>
             <button type="button" class="btn" data-action="race-leave" id="race-leave">Terug</button>
@@ -413,6 +415,11 @@
               <p id="rh-winner" class="rh-winner" role="status" aria-live="polite"></p>
               <h3 class="rh-h">Spelers <span id="rh-count" class="rh-count">0</span></h3>
               <ol id="rh-players" class="rh-players"></ol>
+              <p id="rh-ready" class="note rh-ready"></p>
+              <div id="rh-banned" class="rh-banned" hidden>
+                <h3 class="rh-h">Geblokkeerd</h3>
+                <ul id="rh-banned-list"></ul>
+              </div>
               <div class="settings rh-settings" id="rh-settings" role="group" aria-label="Instellingen voor de volgende ronde">
                 <h3 class="rh-h">Volgende ronde</h3>
                 <label for="rh-map"><span>Kaart</span><select id="rh-map" class="rh-select"></select></label>
@@ -425,6 +432,7 @@
                 <label for="rh-speed"><span>Verkeer</span><select id="rh-speed" class="rh-select"></select></label>
                 <label for="rh-weather"><span>Weer</span><select id="rh-weather" class="rh-select"></select></label>
                 <label for="rh-works"><span>Wegwerkzaamheden</span><input type="checkbox" id="rh-works" /></label>
+                <label for="rh-selfstart"><span>Spelers starten zelf (als iedereen Klaar heeft gedrukt)</span><input type="checkbox" id="rh-selfstart" /></label>
               </div>
               <nav class="menu">
                 <button type="button" class="btn primary" data-action="rh-start" id="rh-start" data-autofocus>Start race</button>
@@ -434,6 +442,7 @@
             </div>
           </div>
           <p id="rh-conn" class="status" role="status" aria-live="polite"></p>
+          <p id="rh-version" class="race-version"></p>
         </div>
         <!-- Tijdens een ronde: kleine stand in de hoek, het spel met alle spelers erachter -->
         <aside class="rh-live" id="rh-live" hidden>

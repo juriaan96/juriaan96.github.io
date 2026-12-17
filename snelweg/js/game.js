@@ -16,10 +16,10 @@ import {
   WHEEL_MAX_LIVES,
   levelParams,
   newRunSeed,
-} from './config.js?v=c622a5f';
-import { Traffic } from './traffic.js?v=c622a5f';
-import { THEMES, pickPlace } from './themes.js?v=c622a5f';
-import { Player } from './player.js?v=c622a5f';
+} from './config.js?v=4cb7c2f';
+import { Traffic } from './traffic.js?v=4cb7c2f';
+import { THEMES, pickPlace } from './themes.js?v=4cb7c2f';
+import { Player } from './player.js?v=4cb7c2f';
 
 const HIT_PAUSE = 1.2;
 const NONCHA_REVEAL = 2.0; // noncha: na een aanrijding 2 s het (bevroren) speelveld tonen
@@ -42,6 +42,7 @@ const NEAR_MISS_CLEAR = 0.9;
 const NEAR_MISS_POINTS = 20; // × level
 const RACE_STEPS_PER_SECOND = 60; // online race: vaste stapjes voor het verkeer
 const RACE_MAX_STEPS_PER_FRAME = 600; // inhalen in porties (10 s per beeld), zodat het scherm niet vastloopt
+const RACE_SYNC_EVERY = 300; // elke 5 s een vingerafdruk van het verkeer naar de server
 const ITEMS_PER_LEVEL = 3; // spulletjes om te verzamelen per level
 const ITEM_POINTS = 25; // × level
 const WEATHER_NAMES = { rain: 'regen', fog: 'mist', night: 'nacht' };
@@ -91,6 +92,7 @@ export class Game {
     this.raceClock = null;
     this.trafficSteps = 0;
     this.raceSettings = null;
+    this.onRaceSync = null; // (stap, vingerafdruk) elke 5 s tijdens een online race
     this.onWheel = onWheel;
     this.onDuelOver = onDuelOver;
     this.onEvent = onEvent;
@@ -336,9 +338,25 @@ export class Game {
       this.traffic.update(1 / RACE_STEPS_PER_SECOND);
       this.trafficSteps += 1;
       n += 1;
+      // Controle: elke 5 s een vingerafdruk van het verkeer (de server vergelijkt met het digibord)
+      if (this.trafficSteps % RACE_SYNC_EVERY === 0 && this.onRaceSync) this.onRaceSync(this.trafficSteps, this.trafficHash());
     }
     // Inhalen: geen stapel remgeluiden en aanrijdingen van seconden geleden
     if (n > 6) this.traffic.events.length = 0;
+  }
+
+  /** Vingerafdruk van het verkeer (soort, plek en snelheid van elk voertuig, en de wrakken). */
+  trafficHash() {
+    let h = 2166136261;
+    const add = (text) => {
+      for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    };
+    for (const lane of this.traffic.lanes) {
+      add(`L${lane.row}:`);
+      for (const v of lane.vehicles) add(`${v.type},${v.x.toFixed(4)},${(v.speed || 0).toFixed(4)};`);
+    }
+    for (const w of this.traffic.wrecks) add(`W${w.x.toFixed(4)},${w.y.toFixed(4)};`);
+    return (h >>> 0).toString(36);
   }
 
   /** Startsein: lopen! */
